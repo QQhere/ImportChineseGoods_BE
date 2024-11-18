@@ -2,59 +2,75 @@ require('dotenv').config();
 
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const Customers = require('../models/customers');
+const sequelize = require('../config/sequelize');
+const Customer = require('../models/customer')(sequelize);
+const responseCodes = require('../untils/response_types');
+const { Op } = require('sequelize');
+
 const saltRounds = 10;
 
 const createCustomerService = async (data) => {
     try {
-        //check email exist
-        const customer = await Customers.findOne({ where: { email: data.email } });
+        const lastCustomer = await Customer.findOne({
+            order: [['id', 'DESC']],
+            attributes: ['id'],
+        });
+
+        let newId = 'A0001';
+
+        if (lastCustomer) {
+            const lastId = lastCustomer.id;
+            const prefix = lastId[0];
+            const number = parseInt(lastId.slice(1));
+
+            if (number < 9999) {
+                const nextNumber = number + 1;
+                newId = `${prefix}${String(nextNumber).padStart(4, '0')}`;
+            } else {
+                const nextPrefix = String.fromCharCode(prefix.charCodeAt(0) + 1);
+                newId = `${nextPrefix}0001`;
+            }
+        }
+
+        const customer = await Customer.findOne({ where: { email: data.email } });
         if (customer) {
-            return {
-                EC: 3, //email đã tồn tại
-                EM: `Email ${data.email} đã tồn tại, hãy thử email khác` //thông báo lỗi
-            }
+            return responseCodes.EMAIL_EXISTS;
         }
 
-        //check phone exist
-        const customerPhone = await Customers.findOne({ where: { phone: data.phone } });
+        const customerPhone = await Customer.findOne({ where: { phone: data.phone } });
         if (customerPhone) {
-            return {
-                EC: 4, //phone đã tồn tại
-                EM: `Số điện thoại ${data.phone} đã tồn tại, hãy thử số khác` //thông báo lỗi
-            }
+            return responseCodes.PHONE_EXISTS;
         }
 
-        //hash user password
         const hashPassword = await bcrypt.hash(data.password, saltRounds);
 
-        let result = await Customers.create({
-            id: data.id,
+        const result = await Customer.create({
+            id: newId,
             name: data.name,
             email: data.email,
             password: hashPassword,
             phone: data.phone,
-        })
-        return result;
+        });
 
+        return {
+            ...responseCodes.REGISTER_SUCCESS,
+            customer: result,
+        };
     } catch (error) {
         console.log(error);
-        return null;
+        return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const loginCustomerService = async (data) => {
     try {
         // fetch user by email
-        const customer = await Customers.findOne({ where: { email: data.email } });
+        const customer = await Customer.findOne({ where: { email: data.email } });
         if (customer) {
             //compare password
             const match = await bcrypt.compare(data.password, customer.password);
             if (!match) {
-                return {
-                    EC: 2, // có email nhưng password không đúng
-                    EM: "Email/Password không hợp lệ"
-                }
+                return responseCodes.INVALID_CREDENTIALS;
             }
             else {
                 //create access token
@@ -62,14 +78,14 @@ const loginCustomerService = async (data) => {
                     id: customer.id,
                     email: customer.email,
                     name: customer.name,
+                    role: 'customer',
                 }
 
                 const access_token = jwt.sign(payload, process.env.JWT_SECRET, {
                     expiresIn: process.env.JWT_EXPIRE,
                 });
-                console.log(access_token);
                 return {
-                    EC: 0, //login success
+                    ...responseCodes.LOGIN_SUCCESS,
                     access_token,
                     user: {
                         id: customer.id,
@@ -79,50 +95,153 @@ const loginCustomerService = async (data) => {
                 }
             }
         } else {
-            return {
-                EC: 1, //email không tồn tại
-                EM: "Email/Password không hợp lệ" //thông báo lỗi
-            }
+            return responseCodes.INVALID_CREDENTIALS;
         }
 
     } catch (error) {
         console.log(error);
-        return null;
+        return responseCodes.SERVER_ERROR;
     }
-}
-
-// const getAllCustomerService = async () => {
-//     try {
-//         const result = await Customers.findAll({
-//             attributes: { exclude: ['password'] }
-//         });        
-//         return result;
-
-//     } catch (error) {
-//         console.log(error);
-//         return null;
-//     }
-// }
+};
 
 const getAllCustomerService = async (page, pageSize) => { 
     try {
         const offset = (page - 1) * pageSize;
-        const result = await Customers.findAndCountAll({
+        const result = await Customer.findAndCountAll({
             attributes: { exclude: ['password'] },
             offset: offset,
             limit: pageSize,
+            where: {
+                is_active: true
+            }
         });
 
         return result;
     } catch (error) {
         console.log(error);
-        return null;
+        return responseCodes.SERVER_ERROR;
     }
-}
+};
 
+const updateCustomerService = async (id, data) => {
+    try {
+        const customer = await Customer.findOne({ where: { id } });
+        if (!customer) {
+            return responseCodes.ACCOUNT_NOT_FOUND;
+        }
+
+        if (data.email && data.email !== customer.email) {
+            const emailExists = await Customer.findOne({ where: { email: data.email } });
+            if (emailExists) {
+                return responseCodes.EMAIL_EXISTS;
+            }
+        }
+
+        if (data.phone && data.phone !== customer.phone) {
+            const phoneExists = await Customer.findOne({ where: { phone: data.phone } });
+            if (phoneExists) {
+                return responseCodes.PHONE_EXISTS;
+            }
+        }
+
+        if (data.password) {
+            return responseCodes.UNPROFITABLE;
+        }
+
+        await customer.update(data);
+        return {
+            ...responseCodes.UPDATE_SUCCESS,
+            customer
+        };
+
+    } catch (error) {
+        console.log(error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const deleteCustomerService = async (id) => {
+    try {
+        const customer = await Customer.findOne({ where: { id } });
+        if (!customer) {
+            return responseCodes.ACCOUNT_NOT_FOUND;
+        }
+
+        await customer.update({
+            is_active: false
+        });
+        return responseCodes.DELETE_SUCCESS;
+
+    } catch (error) {
+        console.log(error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const getCustomerByIdService = async (id) => {
+    try {
+        const customer = await Customer.findOne({ where: { id } });
+        if (!customer) {
+            return responseCodes.ACCOUNT_NOT_FOUND;
+        }
+        return customer;
+    } catch (error) {
+        console.log(error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const searchCustomerService = async (keyword, page, pageSize) => {
+    try {
+        const offset = (page - 1) * pageSize;
+        const result = await Customer.findAndCountAll({
+            offset: offset,
+            limit: pageSize,
+            where: {
+                [Op.or]: [
+                    { email: { [Op.like]: `%${keyword}%` } },
+                    { phone: { [Op.like]: `%${keyword}%` } },
+                ]
+            }
+        });
+        return result;
+    } catch (error) {
+        console.log(error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const changePasswordService = async (id, data) => {
+    try {
+        const customer = await Customer.findOne({ where: { id } });
+        if (!customer) {
+            return responseCodes.ACCOUNT_NOT_FOUND;
+        }
+
+        const match = await bcrypt.compare(data.oldPassword, customer.password);
+        if (!match) {
+            return responseCodes.NO_MATCH_PASSWORD;
+        }
+
+        const hashPassword = await bcrypt.hash(data.newPassword, saltRounds);
+        await customer.update({
+            password: hashPassword
+        });
+        return responseCodes.CHANGE_PASSWORD_SUCCESS;
+
+    } catch (error) {
+        console.log(error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
 
 module.exports = {
     createCustomerService,
     loginCustomerService,
-    getAllCustomerService
+    getAllCustomerService,
+    updateCustomerService,
+    deleteCustomerService,
+    getCustomerByIdService,
+    searchCustomerService,
+    changePasswordService
 }
