@@ -1,12 +1,13 @@
 const express = require('express');
 const { createEmployee, handleLogin, getAllEmployee, getEmployeeById, editInfo, updateEmployee, deleteEmployee, changePassword, searchEmployee } = require('../../controllers/employeeController');
 const checkRole = require('../../middleware/checkRole');
+const { loginLimiter, strictLimiter } = require('../../middleware/rateLimiter');
 
 const router = express.Router(); // /v1/api
 
 router.get("/", checkRole('include', ['admin', 'accountant']), getAllEmployee);
-router.post("/register", checkRole('include', ['admin']), createEmployee);
-router.post("/login", handleLogin);
+router.post("/register", checkRole('include', ['admin']), strictLimiter, createEmployee);
+router.post("/login", loginLimiter, handleLogin);
 router.get("/search", checkRole('exclude', ['customer']), searchEmployee)
 router.get("/:id", checkRole('exclude', ['customer']), getEmployeeById);
 router.patch("/edit-info", checkRole('exclude', ['customer']), editInfo);
