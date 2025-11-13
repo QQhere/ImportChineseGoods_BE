@@ -2,19 +2,24 @@ require('dotenv').config();
 
 const sequelize = require('../config');
 const Parameter = sequelize.models.Parameter;
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
+const logger = require('../config/logger');
 
 const createParameterService = async (data) => {
     try {
-        if (data.value < 0) return responseCodes.INVALID;
+        if (data.value < 0) {
+            return responseCodes.INVALID;
+        }
         const result = await Parameter.create(data);
 
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            parameter: result,
+            DT: {
+                parameter: result,
+            },
         };
     } catch (error) {
-        console.log(error);
+        logger.logError('Parameter service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -29,10 +34,12 @@ const getAllParametersService = async (page, pageSize) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            parameters,
-        }
+            DT: {
+                parameters,
+            },
+        };
     } catch (error) {
-        console.error(error);
+        logger.logError('Parameter service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -46,27 +53,27 @@ const updateParameterService = async (id, data) => {
         await parameter.update(data);
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            parameter
+            DT: {
+                parameter,
+            },
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Parameter service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
 
 const deleteParameterService = async (id) => {
     try {
-        const parameter = await Parameter.findOne({where: { id } });
+        const parameter = await Parameter.findOne({ where: { id } });
         if (!parameter) {
             return responseCodes.NOT_FOUND;
         }
 
         await parameter.destroy();
         return responseCodes.DELETE_PARAMETER_SUCCESS;
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Parameter service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -79,10 +86,12 @@ const getParameterByTypeService = async (type) => {
         }
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            parameter,
-        }
+            DT: {
+                parameter,
+            },
+        };
     } catch (error) {
-        console.error(error);
+        logger.logError('Parameter service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -92,5 +101,5 @@ module.exports = {
     getAllParametersService,
     updateParameterService,
     deleteParameterService,
-    getParameterByTypeService
-}
+    getParameterByTypeService,
+};

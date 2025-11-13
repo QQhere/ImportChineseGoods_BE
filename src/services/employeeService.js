@@ -4,10 +4,13 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const sequelize = require('../config');
 const Employee = sequelize.models.Employee;
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
 const { Op, literal } = require('sequelize');
+const { validatePassword, sanitizePassword } = require('../utils/passwordValidator');
+const { SECURITY, PAGINATION } = require('../constants/businessRules');
+const logger = require('../config/logger');
 
-const saltRounds = 10;
+const saltRounds = SECURITY.BCRYPT_SALT_ROUNDS;
 
 const createEmployeeService = async (data) => {
     try {
@@ -26,23 +29,36 @@ const createEmployeeService = async (data) => {
             return responseCodes.USERNAME_EXISTS;
         }
 
-        const hashPassword = await bcrypt.hash(data.password, saltRounds);
+        // Validate password strength
+        const sanitizedPassword = sanitizePassword(data.password);
+        const passwordValidation = validatePassword(sanitizedPassword);
 
-        let result = await Employee.create({
+        if (!passwordValidation.isValid) {
+            return {
+                EC: -1,
+                EM: 'Mật khẩu không đủ mạnh',
+                DT: { errors: passwordValidation.errors },
+            };
+        }
+
+        const hashPassword = await bcrypt.hash(sanitizedPassword, saltRounds);
+
+        const result = await Employee.create({
             name: data.name,
             email: data.email,
             username: data.username,
             password: hashPassword,
             phone: data.phone,
-            role: data.role
+            role: data.role,
         });
         return {
             ...responseCodes.REGISTER_SUCCESS,
-            employee: result
+            DT: {
+                employee: result,
+            },
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Employee service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -50,7 +66,9 @@ const createEmployeeService = async (data) => {
 const loginEmployeeService = async (data) => {
     try {
         // fetch user by username
-        const employee = await Employee.findOne({ where: { username: data.username, is_active: true } });
+        const employee = await Employee.findOne({
+            where: { username: data.username, is_active: true },
+        });
         if (!employee) {
             return responseCodes.INVALID_EMPLOYEE;
         }
@@ -58,33 +76,34 @@ const loginEmployeeService = async (data) => {
         const match = await bcrypt.compare(data.password, employee.password);
         if (!match) {
             return responseCodes.INVALID_EMPLOYEE;
-        }
-        else {
+        } else {
             //create access token
             const payload = {
                 id: employee.id,
                 username: employee.username,
                 name: employee.name,
-                role: employee.role
-            }
+                role: employee.role,
+            };
 
             const access_token = jwt.sign(payload, process.env.JWT_SECRET, {
                 expiresIn: process.env.JWT_EXPIRE,
             });
             return {
                 ...responseCodes.LOGIN_SUCCESS,
-                access_token,
-                user: {
-                    id: employee.id,
-                    name: employee.name,
-                    username: employee.username,
-                    role: employee.role,
-                    avatar: employee.avatar,
-                }
-            }
+                DT: {
+                    access_token,
+                    user: {
+                        id: employee.id,
+                        name: employee.name,
+                        username: employee.username,
+                        role: employee.role,
+                        avatar: employee.avatar,
+                    },
+                },
+            };
         }
     } catch (error) {
-        console.log(error);
+        logger.logError('Employee service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -96,17 +115,19 @@ const getAllEmployeeService = async (page, pageSize) => {
             offset: (page - 1) * pageSize,
             limit: pageSize,
             where: {
-                is_active: true
+                is_active: true,
             },
             order: [['update_at', 'DESC']],
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            employees
+            DT: {
+                employees,
+            },
         };
     } catch (error) {
-        console.log(error);
+        logger.logError('Employee service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -121,11 +142,12 @@ const updateEmployeeService = async (id, data) => {
         await employee.update({ ...data });
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            employee
+            DT: {
+                employee,
+            },
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Employee service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -139,34 +161,41 @@ const deleteEmployeeService = async (id) => {
 
         await employee.update({
             is_active: !employee.is_active,
-            where: { id }
+            where: { id },
         });
         return responseCodes.UPDATE_SUCCESS;
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Employee service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
 
 const getEmployeeByIdService = async (id, user) => {
     try {
-        let employee
+        let employee;
         if (id === 'me') {
-            employee = await Employee.findOne({ where: { id: user.id }, attributes: { exclude: ['password'] } });
+            employee = await Employee.findOne({
+                where: { id: user.id },
+                attributes: { exclude: ['password'] },
+            });
         } else {
-            employee = await Employee.findOne({ where: { id }, attributes: { exclude: ['password'] } });  
-        }    
-        
+            employee = await Employee.findOne({
+                where: { id },
+                attributes: { exclude: ['password'] },
+            });
+        }
+
         if (!employee) {
             return responseCodes.ACCOUNT_NOT_FOUND;
         }
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            employee
+            DT: {
+                employee,
+            },
         };
     } catch (error) {
-        console.log(error);
+        logger.logError('Employee service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -191,7 +220,7 @@ const searchEmployeeService = async (query, page, pageSize) => {
 
             if (!isNaN(fromDate) && !isNaN(toDate)) {
                 conditions.create_at = {
-                    [Op.between]: [fromDate, toDate]
+                    [Op.between]: [fromDate, toDate],
                 };
             }
         }
@@ -204,10 +233,12 @@ const searchEmployeeService = async (query, page, pageSize) => {
         });
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            employees
+            DT: {
+                employees,
+            },
         };
     } catch (error) {
-        console.log(error);
+        logger.logError('Employee service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -226,12 +257,11 @@ const changePasswordService = async (id, data) => {
 
         const hashPassword = await bcrypt.hash(data.newPassword, saltRounds);
         await employee.update({
-            password: hashPassword
+            password: hashPassword,
         });
         return responseCodes.CHANGE_PASSWORD_SUCCESS;
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Employee service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -260,14 +290,15 @@ const editInfoService = async (data) => {
         await employee.update(data);
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            employee
+            DT: {
+                employee,
+            },
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Employee service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 module.exports = {
     createEmployeeService,
@@ -279,4 +310,4 @@ module.exports = {
     searchEmployeeService,
     changePasswordService,
     editInfoService,
-}
+};

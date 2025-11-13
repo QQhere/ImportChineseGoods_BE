@@ -2,7 +2,8 @@ require('dotenv').config();
 
 const sequelize = require('../config');
 const AnonymousConsignment = sequelize.models.AnonymousConsignment;
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
+const logger = require('../config/logger');
 
 const createAnonymousService = async (user, data) => {
     try {
@@ -12,7 +13,7 @@ const createAnonymousService = async (user, data) => {
             anonymous: result,
         };
     } catch (error) {
-        console.log(error);
+        logger.logError('Anonymous service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -27,15 +28,17 @@ const getAllAnonymousService = async (page, pageSize) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            anonymouss: results,
-        }
+            DT: {
+                anonymouss: results,
+            },
+        };
     } catch (error) {
-        console.error(error);
+        logger.logError('Anonymous service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
 
-const updateAnonymousService = async (user, id, data,) => {
+const updateAnonymousService = async (user, id, data) => {
     try {
         const anonymous = await AnonymousConsignment.findOne({ where: { id } });
         if (!anonymous) {
@@ -44,25 +47,24 @@ const updateAnonymousService = async (user, id, data,) => {
         await anonymous.update(data, { user });
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            anonymous
+            anonymous,
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Anonymous service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
 
 const deleteAnonymousService = async (id) => {
-try {
-    const anonymous = await AnonymousConsignment.findOne({ where: { id } });
-    if (!anonymous) {
-        return responseCodes.NOT_FOUND;
-    }
+    try {
+        const anonymous = await AnonymousConsignment.findOne({ where: { id } });
+        if (!anonymous) {
+            return responseCodes.NOT_FOUND;
+        }
         await anonymous.destroy();
         return responseCodes.DELETE_ORDER_SUCCESS;
     } catch (error) {
-        console.log(error);
+        logger.logError('Anonymous service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -72,4 +74,4 @@ module.exports = {
     getAllAnonymousService,
     updateAnonymousService,
     deleteAnonymousService,
-}
+};

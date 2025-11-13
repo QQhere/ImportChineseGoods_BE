@@ -8,18 +8,22 @@ const Consignment = sequelize.models.Consignment;
 const Order = sequelize.models.Order;
 const Customer = sequelize.models.Customer;
 const History = sequelize.models.History;
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
+const logger = require('../config/logger');
 
 const createBOLService = async (data, dbTransation) => {
-    const transaction = dbTransation || await sequelize.transaction();
+    const transaction = dbTransation || (await sequelize.transaction());
     if (!data.bol_code || !data.status) {
         return responseCodes.INVALID;
     }
     try {
-        const anonymous = await AnonymousConsignment.create({
-            status: data.status,
-            weight: data.weight,
-        }, { transaction });
+        const anonymous = await AnonymousConsignment.create(
+            {
+                status: data.status,
+                weight: data.weight,
+            },
+            { transaction }
+        );
         data.anonymous_id = anonymous.id;
 
         const result = await BOL.create(data, { transaction });
@@ -27,11 +31,13 @@ const createBOLService = async (data, dbTransation) => {
         await transaction.commit();
         return {
             ...responseCodes.CREATE_BOL_SUCCESS,
-            bol: result,
+            DT: {
+                bol: result,
+            },
         };
     } catch (error) {
         await transaction.rollback();
-        console.log(error);
+        logger.logError('BOL service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -45,10 +51,13 @@ const updateBOLService = async (user, bol_code, data) => {
             return await createBOLService(data, transaction);
         }
 
-        if (data.status === 'china_warehouse_received' && bol.status !== 'shop_shipping' ||
-            data.status === 'vietnam_warehouse_received' && bol.status !== 'china_warehouse_received' ||
-            data.status === 'waiting_export' && bol.status !== 'vietnam_warehouse_received' ||
-            data.status === 'exported' && bol.status !== 'waiting_export') {
+        if (
+            (data.status === 'china_warehouse_received' && bol.status !== 'shop_shipping') ||
+            (data.status === 'vietnam_warehouse_received' &&
+                bol.status !== 'china_warehouse_received') ||
+            (data.status === 'waiting_export' && bol.status !== 'vietnam_warehouse_received') ||
+            (data.status === 'exported' && bol.status !== 'waiting_export')
+        ) {
             await transaction.rollback();
             return responseCodes.STATUS_ORDER_INCORRECT;
         }
@@ -58,10 +67,13 @@ const updateBOLService = async (user, bol_code, data) => {
             return responseCodes.BOL_IMPORTED;
         }
 
-        await bol.update({
-            status: data.status,
-            weight: data?.weight
-        }, { transaction });
+        await bol.update(
+            {
+                status: data.status,
+                weight: data?.weight,
+            },
+            { transaction }
+        );
 
         if (data.status) {
             if (bol.order_id) {
@@ -69,34 +81,47 @@ const updateBOLService = async (user, bol_code, data) => {
                 await order.update(
                     {
                         status: data.status,
-                        weight: data?.weight
-                    }, { transaction, user }
+                        weight: data?.weight,
+                    },
+                    { transaction, user }
                 );
             } else if (bol.consignment_id) {
-                const consignment = await Consignment.findOne({ where: { id: bol.consignment_id }, transaction });
+                const consignment = await Consignment.findOne({
+                    where: { id: bol.consignment_id },
+                    transaction,
+                });
                 await consignment.update(
                     {
                         status: data.status,
-                        weight: data?.weight
-                    }, { transaction, user });
+                        weight: data?.weight,
+                    },
+                    { transaction, user }
+                );
             } else if (bol.anonymous_id) {
-                const anonymous = await AnonymousConsignment.findOne({ where: { id: bol.anonymous_id }, transaction });
+                const anonymous = await AnonymousConsignment.findOne({
+                    where: { id: bol.anonymous_id },
+                    transaction,
+                });
                 await anonymous.update(
                     {
                         status: data.status,
-                        weight: data?.weight
-                    }, { transaction, user });
+                        weight: data?.weight,
+                    },
+                    { transaction, user }
+                );
             }
         }
 
         await transaction.commit();
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            bol,
+            DT: {
+                bol,
+            },
         };
     } catch (error) {
         await transaction.rollback();
-        console.log(error);
+        logger.logError('BOL service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -110,11 +135,14 @@ const assignCustomerService = async (user, customerId, data) => {
             return responseCodes.ACCOUNT_NOT_FOUND;
         }
 
-        const lastConsignment = await Consignment.findOne({
-            order: [['id', 'DESC']],
-            attributes: ['id'],
-            limit: 1,
-        }, { transaction });
+        const lastConsignment = await Consignment.findOne(
+            {
+                order: [['id', 'DESC']],
+                attributes: ['id'],
+                limit: 1,
+            },
+            { transaction }
+        );
 
         let newConsignmentId = 'KG0001';
 
@@ -127,14 +155,17 @@ const assignCustomerService = async (user, customerId, data) => {
             const lastNumber = parseInt(newConsignmentId.replace('KG', ''), 10);
             newConsignmentId = `KG${String(lastNumber + 1).padStart(4, '0')}`;
 
-            const consignment = await Consignment.create({
-                id: newConsignmentId,
-                customer_id: customerId,
-                warehouse_id: 1,
-                status: bol?.status,
-                weight: bol?.weight || 0,
-                note: `Gán khách hàng ${customer.name} cho vận đơn ${bol.bol_code}`,
-            }, { transaction, user });
+            const consignment = await Consignment.create(
+                {
+                    id: newConsignmentId,
+                    customer_id: customerId,
+                    warehouse_id: 1,
+                    status: bol?.status,
+                    weight: bol?.weight || 0,
+                    note: `Gán khách hàng ${customer.name} cho vận đơn ${bol.bol_code}`,
+                },
+                { transaction, user }
+            );
 
             await BOL.update(
                 { consignment_id: consignment.id },
@@ -142,14 +173,23 @@ const assignCustomerService = async (user, customerId, data) => {
             );
 
             if (bol.anonymous_id) {
-                const histories = await History.findAll({ where: { anonymous_id: bol.anonymous.id }, transaction });
+                const histories = await History.findAll({
+                    where: { anonymous_id: bol.anonymous.id },
+                    transaction,
+                });
                 for (const history of histories) {
-                    await history.update({
-                        consignment_id: consignment.id,
-                        anonymous_id: null
-                    }, { transaction });
+                    await history.update(
+                        {
+                            consignment_id: consignment.id,
+                            anonymous_id: null,
+                        },
+                        { transaction }
+                    );
                 }
-                const anonymous = await AnonymousConsignment.findOne({ where: { id: bol.anonymous_id }, transaction });
+                const anonymous = await AnonymousConsignment.findOne({
+                    where: { id: bol.anonymous_id },
+                    transaction,
+                });
                 if (anonymous) {
                     await anonymous.destroy({ transaction });
                 }
@@ -159,7 +199,7 @@ const assignCustomerService = async (user, customerId, data) => {
         return responseCodes.UPDATE_SUCCESS;
     } catch (error) {
         await transaction.rollback();
-        console.log(error);
+        logger.logError('BOL service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -177,7 +217,9 @@ const getBOLsByStatusService = async (status, page, pageSize) => {
             limit: pageSize,
         });
 
-        if (bols.length === 0) return responseCodes.DATA_NOT_FOUND;
+        if (bols.length === 0) {
+            return responseCodes.DATA_NOT_FOUND;
+        }
 
         const formattedBOLs = bols.map((bol) => {
             let order = null;
@@ -208,10 +250,12 @@ const getBOLsByStatusService = async (status, page, pageSize) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            bols: formattedBOLs,
+            DT: {
+                bols: formattedBOLs,
+            },
         };
     } catch (error) {
-        console.log(error);
+        logger.logError('BOL service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -222,9 +266,24 @@ const searchBOLService = async (query, page, pageSize) => {
         const limit = pageSize;
 
         const include = [
-            { model: Order, as: 'order', attributes: ['id', 'customer_id'], include: [{ model: History, as: 'histories' }] },
-            { model: Consignment, as: 'consignment', attributes: ['id', 'customer_id'], include: [{ model: History, as: 'histories' }] },
-            { model: AnonymousConsignment, as: 'anonymous', attributes: ['id'], include: [{ model: History, as: 'histories' }] }
+            {
+                model: Order,
+                as: 'order',
+                attributes: ['id', 'customer_id'],
+                include: [{ model: History, as: 'histories' }],
+            },
+            {
+                model: Consignment,
+                as: 'consignment',
+                attributes: ['id', 'customer_id'],
+                include: [{ model: History, as: 'histories' }],
+            },
+            {
+                model: AnonymousConsignment,
+                as: 'anonymous',
+                attributes: ['id'],
+                include: [{ model: History, as: 'histories' }],
+            },
         ];
 
         let bols = {};
@@ -235,14 +294,18 @@ const searchBOLService = async (query, page, pageSize) => {
             const toDate = new Date(query.dateRange[1]).toISOString();
 
             conditions.push(`b.update_at BETWEEN '${fromDate}' AND '${toDate}'`);
-            conditions.push(`(c.customer_id = '${query.customer}' OR o.customer_id = '${query.customer}')`);
+            conditions.push(
+                `(c.customer_id = '${query.customer}' OR o.customer_id = '${query.customer}')`
+            );
 
             if (query?.status) {
                 conditions.push(`b.status = '${query.status}'`);
             }
 
             if (query?.search) {
-                conditions.push(`(b.bol_code LIKE '%${query.search}%' OR o.order_id LIKE '%${query.search}%' OR c.consignment_id LIKE '%${query.search}%' OR b.anonymous_id LIKE '%${query.search}%')`);
+                conditions.push(
+                    `(b.bol_code LIKE '%${query.search}%' OR o.order_id LIKE '%${query.search}%' OR c.consignment_id LIKE '%${query.search}%' OR b.anonymous_id LIKE '%${query.search}%')`
+                );
             }
 
             const sql = `
@@ -256,33 +319,35 @@ const searchBOLService = async (query, page, pageSize) => {
                 LIMIT ${limit} OFFSET ${offset};
             `;
             const [bolList] = await sequelize.query(sql);
-            const ans = []
+            const ans = [];
             for (const bol of bolList) {
                 const result = await BOL.findOne({
                     where: { bol_code: bol.bol_code },
                     include,
-                    order: [['update_at', 'DESC']]
+                    order: [['update_at', 'DESC']],
                 });
                 ans.push(result);
             }
 
             bols = {
                 count: ans.length,
-                rows: ans
+                rows: ans,
             };
         } else {
             const conditions = {
-                update_at: { [Op.between]: [new Date(query.dateRange[0]), new Date(query.dateRange[1])] },
-                ...query?.status && { status: query.status },
-                ...query?.search && {
+                update_at: {
+                    [Op.between]: [new Date(query.dateRange[0]), new Date(query.dateRange[1])],
+                },
+                ...(query?.status && { status: query.status }),
+                ...(query?.search && {
                     [Op.or]: [
                         { consignment_id: { [Op.like]: `%${query.search}%` } },
                         { id: { [Op.like]: `%${query.search}%` } },
                         { anonymous_id: { [Op.like]: `%${query.search}%` } },
-                        { order_id: { [Op.like]: `%${query.search}%` } }
-                    ]
-                },
-                ...query?.customer && { anonymous_id: { [Op.not]: null } },
+                        { order_id: { [Op.like]: `%${query.search}%` } },
+                    ],
+                }),
+                ...(query?.customer && { anonymous_id: { [Op.not]: null } }),
             };
 
             bols = await BOL.findAndCountAll({
@@ -291,22 +356,21 @@ const searchBOLService = async (query, page, pageSize) => {
                 distinct: true,
                 order: [['update_at', 'DESC']],
                 offset,
-                limit
+                limit,
             });
         }
 
-        return { 
+        return {
             ...responseCodes.GET_DATA_SUCCESS,
-            bols
+            DT: {
+                bols,
+            },
         };
-
     } catch (error) {
-        console.error(error);
+        logger.logError('BOL service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
-
-
 
 const deleteBOLService = async (id, transaction) => {
     try {
@@ -321,19 +385,22 @@ const deleteBOLService = async (id, transaction) => {
                         {
                             model: History,
                             as: 'histories',
-                            attributes: ['id']
-                        }
-                    ]
-                }
+                            attributes: ['id'],
+                        },
+                    ],
+                },
             ],
-            transaction
+            transaction,
         });
         if (!bol) {
             await transaction.rollback();
             return responseCodes.BOL_NOT_FOUND;
         }
 
-        const anonymous = await AnonymousConsignment.findOne({ where: { id: bol.anonymous_id }, transaction });
+        const anonymous = await AnonymousConsignment.findOne({
+            where: { id: bol.anonymous_id },
+            transaction,
+        });
 
         if (bol.anonymous_id && bol.anonymous.histories.length < 2) {
             await bol.destroy();
@@ -344,10 +411,9 @@ const deleteBOLService = async (id, transaction) => {
 
         await transaction.rollback();
         return responseCodes.UNPROFITABLE;
-
     } catch (error) {
         await transaction.rollback();
-        console.log(error);
+        logger.logError('BOL service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -366,8 +432,8 @@ const undoBOLService = async (user, bol_code) => {
                         {
                             model: History,
                             as: 'histories',
-                        }
-                    ]
+                        },
+                    ],
                 },
                 {
                     model: Consignment,
@@ -377,8 +443,8 @@ const undoBOLService = async (user, bol_code) => {
                         {
                             model: History,
                             as: 'histories',
-                        }
-                    ]
+                        },
+                    ],
                 },
                 {
                     model: AnonymousConsignment,
@@ -388,11 +454,11 @@ const undoBOLService = async (user, bol_code) => {
                         {
                             model: History,
                             as: 'histories',
-                        }
-                    ]
+                        },
+                    ],
                 },
             ],
-            transaction
+            transaction,
         });
 
         if (!bol) {
@@ -419,13 +485,18 @@ const undoBOLService = async (user, bol_code) => {
                 const order = await Order.findOne({ where: { id: bol.order_id }, transaction });
                 await order.update({ status: previousStatus }, { user, transaction });
             } else if (bol.consignment_id) {
-                const consignment = await Consignment.findOne({ where: { id: bol.consignment_id }, transaction });
+                const consignment = await Consignment.findOne({
+                    where: { id: bol.consignment_id },
+                    transaction,
+                });
                 await consignment.update({ status: previousStatus }, { user, transaction });
             } else if (bol.anonymous_id) {
-                const anonymous = await AnonymousConsignment.findOne({ where: { id: bol.anonymous_id }, transaction });
+                const anonymous = await AnonymousConsignment.findOne({
+                    where: { id: bol.anonymous_id },
+                    transaction,
+                });
                 await anonymous.update({ status: previousStatus }, { user, transaction });
             }
-
         } else {
             return await deleteBOLService(bol_code, transaction);
         }
@@ -433,11 +504,13 @@ const undoBOLService = async (user, bol_code) => {
         await transaction.commit();
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            bol,
+            DT: {
+                bol,
+            },
         };
     } catch (error) {
         await transaction.rollback();
-        console.log(error);
+        logger.logError('BOL service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -450,4 +523,4 @@ module.exports = {
     assignCustomerService,
     deleteBOLService,
     undoBOLService,
-}
+};

@@ -6,9 +6,10 @@ const Consignment = sequelize.models.Consignment;
 const Complaint = sequelize.models.Complaint;
 const Customer = sequelize.models.Customer;
 const Parameter = sequelize.models.Parameter;
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
 
 const { Op } = require('sequelize');
+const logger = require('../config/logger');
 
 const getOverviewService = async (user) => {
     try {
@@ -22,19 +23,19 @@ const getOverviewService = async (user) => {
 
         const ordersCount = await Order.count({
             where: { customer_id: user.id },
-        })
+        });
 
         const consignmentsCount = await Consignment.count({
             where: { customer_id: user.id },
-        })
+        });
 
         const complaintsCount = await Complaint.count({
             where: { customer_id: user.id },
-        })
+        });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            data: {
+            DT: {
                 balance: customer.balance,
                 ordersCount,
                 consignmentsCount,
@@ -42,7 +43,7 @@ const getOverviewService = async (user) => {
             },
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('GetData service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -60,10 +61,12 @@ const getOrderDepositService = async (customerId) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            customer,
+            DT: {
+                customer,
+            },
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('GetData service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -80,10 +83,10 @@ const getDepositInfoService = async () => {
         });
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            data
-        }
+            DT: data,
+        };
     } catch (error) {
-        console.error(error);
+        logger.logError('GetData service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -96,26 +99,26 @@ const getComplaintOrderService = async (customerId) => {
         });
 
         const consignments = await Consignment.findAll({
-            where: { customer_id: customerId},
+            where: { customer_id: customerId },
             attributes: ['id'],
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            data: {
+            DT: {
                 orders,
                 consignments,
             },
-        }
+        };
     } catch (error) {
-        console.error(error);
+        logger.logError('GetData service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 module.exports = {
     getOverviewService,
     getOrderDepositService,
     getDepositInfoService,
-    getComplaintOrderService
-}
+    getComplaintOrderService,
+};

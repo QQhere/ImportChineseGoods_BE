@@ -12,14 +12,14 @@ const checkRole = require('../../middleware/checkRole');
 
 const router = express.Router(); // /v1/api
 
-router.all("*", checkRole('exclude', ['customer']));
+router.all('*', checkRole('exclude', ['customer']));
 
-router.get("/", getAllDeliveryNote);
-router.post("/new", createDeliveryNote);
-router.get("/query", queryDeliveryNote);
-router.get("/:id", getDeliveryNoteById);
-router.patch("/cancel/:id", cancelDeliveryNote);
-router.patch("/export/:id", exportDeliveryNote);
-router.patch("/:id", updateDeliveryNote);
+router.get('/', getAllDeliveryNote);
+router.post('/new', createDeliveryNote);
+router.get('/query', queryDeliveryNote);
+router.get('/:id', getDeliveryNoteById);
+router.patch('/cancel/:id', cancelDeliveryNote);
+router.patch('/export/:id', exportDeliveryNote);
+router.patch('/:id', updateDeliveryNote);
 
-module.exports = router; 
+module.exports = router;

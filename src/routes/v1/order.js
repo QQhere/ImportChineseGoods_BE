@@ -10,22 +10,44 @@ const {
     customerCancelOrder,
     assignContractCode,
     assignBOL,
-    approveOrder
+    approveOrder,
 } = require('../../controllers/orderController');
 const checkRole = require('../../middleware/checkRole');
+const {
+    validateCreateOrder,
+    validateUpdateOrder,
+    validateAssignContractCode,
+    validateAssignBOL,
+    validatePagination,
+} = require('../../middleware/validators/orderValidator');
 
 const router = express.Router(); // /v1/api
 
-router.get("/", checkRole('exclude', ['customer']), getAllOrder);
-router.post("/new", checkRole('include', ['customer']), createOrder);
-router.get("/query", queryOrder);
-router.get("/customer", getOrderByCustomerId);
-router.get("/:id", getOrderById);
-router.patch("/cancel/:id", checkRole('exclude', ['customer', 'warehouse']), cancelOrder);
-router.patch("/customer-cancel/:id", checkRole('include', ['customer']), customerCancelOrder);
-router.patch("/assign-contract-code/:id", checkRole('exclude', ['customer', 'warehouse']), assignContractCode);
-router.patch("/assign-bol/:id", checkRole('exclude', ['customer', 'warehouse']), assignBOL);
-router.patch("/approve/:id", checkRole('exclude', ['customer', 'warehouse']), approveOrder);
-router.patch("/:id", checkRole('exclude', ['customer', 'warehouse']), updateOrder);
+router.get('/', checkRole('exclude', ['customer']), validatePagination, getAllOrder);
+router.post('/new', checkRole('include', ['customer']), validateCreateOrder, createOrder);
+router.get('/query', validatePagination, queryOrder);
+router.get('/customer', validatePagination, getOrderByCustomerId);
+router.get('/:id', getOrderById);
+router.patch('/cancel/:id', checkRole('exclude', ['customer', 'warehouse']), cancelOrder);
+router.patch('/customer-cancel/:id', checkRole('include', ['customer']), customerCancelOrder);
+router.patch(
+    '/assign-contract-code/:id',
+    checkRole('exclude', ['customer', 'warehouse']),
+    validateAssignContractCode,
+    assignContractCode
+);
+router.patch(
+    '/assign-bol/:id',
+    checkRole('exclude', ['customer', 'warehouse']),
+    validateAssignBOL,
+    assignBOL
+);
+router.patch('/approve/:id', checkRole('exclude', ['customer', 'warehouse']), approveOrder);
+router.patch(
+    '/:id',
+    checkRole('exclude', ['customer', 'warehouse']),
+    validateUpdateOrder,
+    updateOrder
+);
 
-module.exports = router; 
+module.exports = router;

@@ -5,124 +5,127 @@ module.exports = (sequelize) => {
         static associate(models) {
             History.belongsTo(models.Order, {
                 foreignKey: 'order_id',
-                as: 'order'
+                as: 'order',
             });
 
             History.belongsTo(models.Consignment, {
                 foreignKey: 'consignment_id',
-                as: 'consignment'
+                as: 'consignment',
             });
 
             History.belongsTo(models.DeliveryNote, {
                 foreignKey: 'delivery_id',
-                as: 'delivery'
+                as: 'delivery',
             });
 
             History.belongsTo(models.Complaint, {
                 foreignKey: 'complaint_id',
-                as: 'complaint'
+                as: 'complaint',
             });
 
             History.belongsTo(models.Employee, {
                 foreignKey: 'employee_id',
-                as: 'employee'
+                as: 'employee',
             });
 
             History.belongsTo(models.AnonymousConsignment, {
                 foreignKey: 'anonymous_id',
-                as: 'anonymous'
+                as: 'anonymous',
             });
-        };
+        }
     }
 
-    History.init({
-        id: {
-            type: DataTypes.INTEGER,
-            primaryKey: true,
-            autoIncrement: true,
-        },
-        order_id: {
-            type: DataTypes.STRING,
-            references: {
-                model: 'orders',
-                key: 'id'
+    History.init(
+        {
+            id: {
+                type: DataTypes.INTEGER,
+                primaryKey: true,
+                autoIncrement: true,
             },
-            allowNull: true,
-            onDelete: 'CASCADE',
-        },
-        consignment_id: {
-            type: DataTypes.STRING,
-            references: {
-                model: 'consignments',
-                key: 'id'
+            order_id: {
+                type: DataTypes.STRING,
+                references: {
+                    model: 'orders',
+                    key: 'id',
+                },
+                allowNull: true,
+                onDelete: 'CASCADE',
             },
-            allowNull: true,
-            onDelete: 'CASCADE',
-        },
-        delivery_id: {
-            type: DataTypes.INTEGER,
-            references: {
-                model: 'delivery_notes',
-                key: 'id'
+            consignment_id: {
+                type: DataTypes.STRING,
+                references: {
+                    model: 'consignments',
+                    key: 'id',
+                },
+                allowNull: true,
+                onDelete: 'CASCADE',
             },
-            allowNull: true,
-            onDelete: 'CASCADE',
-        },
-        employee_id: {
-            type: DataTypes.INTEGER,
-            references: {
-                model: 'employees',
-                key: 'id'
+            delivery_id: {
+                type: DataTypes.INTEGER,
+                references: {
+                    model: 'delivery_notes',
+                    key: 'id',
+                },
+                allowNull: true,
+                onDelete: 'CASCADE',
             },
-            allowNull: true,
-            onDelete: 'SET NULL',
-        },
-        complaint_id: {
-            type: DataTypes.INTEGER,
-            references: {
-                model: 'complaints',
-                key: 'id'
+            employee_id: {
+                type: DataTypes.INTEGER,
+                references: {
+                    model: 'employees',
+                    key: 'id',
+                },
+                allowNull: true,
+                onDelete: 'SET NULL',
             },
-            allowNull: true,
-            onDelete: 'CASCADE',
-        },
-        anonymous_id: {
-            type: DataTypes.INTEGER,
-            references: {
-                model: 'anonymous_consignments',
-                key: 'id'
+            complaint_id: {
+                type: DataTypes.INTEGER,
+                references: {
+                    model: 'complaints',
+                    key: 'id',
+                },
+                allowNull: true,
+                onDelete: 'CASCADE',
             },
-            allowNull: true,
-            onDelete: 'SET NULL',
-        },
-        status: {
-            type: DataTypes.ENUM(
-                'waiting_deposit',
-                'deposited',
-                'ordering',
-                'ordered',
-                'shop_shipping',
-                'china_warehouse_received',
-                'vietnam_warehouse_received',
-                'waiting_export',
-                'exported',
+            anonymous_id: {
+                type: DataTypes.INTEGER,
+                references: {
+                    model: 'anonymous_consignments',
+                    key: 'id',
+                },
+                allowNull: true,
+                onDelete: 'SET NULL',
+            },
+            status: {
+                type: DataTypes.ENUM(
+                    'waiting_deposit',
+                    'deposited',
+                    'ordering',
+                    'ordered',
+                    'shop_shipping',
+                    'china_warehouse_received',
+                    'vietnam_warehouse_received',
+                    'waiting_export',
+                    'exported',
 
-                'pending',
-                'processing',
-                'completed',
+                    'pending',
+                    'processing',
+                    'completed',
 
-                'cancelled',
-            ),
-            allowNull: false
+                    'cancelled'
+                ),
+                allowNull: false,
+            },
+        },
+        {
+            timestamps: true,
+            createdAt: 'create_at',
+            updatedAt: 'update_at',
+            tableName: 'histories',
+            modelName: 'History',
+            sequelize,
         }
-    }, {
-        timestamps: true,
-        createdAt: 'create_at',
-        updatedAt: 'update_at',
-        tableName: 'histories',
-        modelName: 'History',
-        sequelize,
-    });
+    );
 
     return History;
-}
+};

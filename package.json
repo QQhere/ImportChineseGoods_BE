@@ -1,39 +1,52 @@
 {
-  "name": "backend-nodejs",
-  "version": "1.0.0",
-  "description": "Backend nodejs",
-  "main": "server.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon ./src/server.js",
-    "start": "nodemon ./src/server.js"
-  },
-  "keywords": [
-    "nodejs",
-    "react"
-  ],
-  "author": {
-    "name": "Hỏi Dân IT",
-    "url": "https://hoidanit.vn"
-  },
-  "license": "ISC",
-  "dependencies": {
-    "bcrypt": "^5.1.1",
-    "body-parse": "^0.1.0",
-    "cors": "2.8.5",
-    "dotenv": "16.4.5",
-    "ejs": "^3.1.10",
-    "express": "^4.19.2",
-    "express-rate-limit": "^8.2.1",
-    "jsonwebtoken": "^9.0.2",
-    "moment-timezone": "^0.5.46",
-    "mysql": "^2.18.1",
-    "mysql2": "^3.11.3",
-    "redis": "^4.7.0",
-    "sequelize": "^6.37.4"
-  },
-  "devDependencies": {
-    "nodemon": "3.1.4",
-    "sequelize-cli": "^6.6.2"
-  }
+    "name": "backend-nodejs",
+    "version": "1.0.0",
+    "description": "Backend nodejs",
+    "main": "server.js",
+    "scripts": {
+        "test": "echo \"Error: no test specified\" && exit 1",
+        "dev": "nodemon ./src/server.js",
+        "start": "nodemon ./src/server.js",
+        "lint": "eslint . --ext .js",
+        "lint:fix": "eslint . --ext .js --fix",
+        "format": "prettier --write \"**/*.{js,json,md}\"",
+        "format:check": "prettier --check \"**/*.{js,json,md}\""
+    },
+    "keywords": [
+        "nodejs",
+        "react"
+    ],
+    "author": {
+        "name": "Hỏi Dân IT",
+        "url": "https://hoidanit.vn"
+    },
+    "license": "ISC",
+    "dependencies": {
+        "bcrypt": "^5.1.1",
+        "body-parse": "^0.1.0",
+        "cookie-parser": "^1.4.7",
+        "cors": "2.8.5",
+        "dotenv": "16.4.5",
+        "ejs": "^3.1.10",
+        "express": "^4.19.2",
+        "express-rate-limit": "^8.2.1",
+        "express-validator": "^7.3.0",
+        "helmet": "^8.1.0",
+        "jsonwebtoken": "^9.0.2",
+        "moment-timezone": "^0.5.46",
+        "mysql": "^2.18.1",
+        "mysql2": "^3.11.3",
+        "redis": "^4.7.0",
+        "sequelize": "^6.37.4",
+        "winston": "^3.18.3",
+        "winston-daily-rotate-file": "^5.0.0"
+    },
+    "devDependencies": {
+        "eslint": "^9.39.1",
+        "eslint-config-prettier": "^10.1.8",
+        "eslint-plugin-prettier": "^5.5.4",
+        "nodemon": "3.1.4",
+        "prettier": "^3.6.2",
+        "sequelize-cli": "^6.6.2"
+    }
 }

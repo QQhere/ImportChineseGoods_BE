@@ -10,8 +10,9 @@ const Employee = sequelize.models.Employee;
 const BOL = sequelize.models.BOL;
 
 const { Op } = require('sequelize');
+const logger = require('../config/logger');
 
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
 const { paymentTransactionService } = require('./transactionService');
 
 const createDeliveryNoteService = async (user, data) => {
@@ -44,14 +45,14 @@ const createDeliveryNoteService = async (user, data) => {
         if (data.type === 'consignment') {
             for (const order of orders) {
                 if (!order) {
-                    console.log('Invalid order:', order);
+                    logger.info('Invalid order:', order);
                     continue;
                 }
 
                 const consignment = await Consignment.findOne({
                     where: { id: order.id },
                     lock: transaction.LOCK.SHARE,
-                    transaction
+                    transaction,
                 });
 
                 if (consignment) {
@@ -75,14 +76,14 @@ const createDeliveryNoteService = async (user, data) => {
         } else if (data.type === 'order') {
             for (const order of orders) {
                 if (!order) {
-                    console.log('Invalid order:', order);
+                    logger.info('Invalid order:', order);
                     continue;
                 }
 
                 const existingOrder = await Order.findOne({
                     where: { id: order.id },
                     lock: transaction.LOCK.SHARE,
-                    transaction
+                    transaction,
                 });
 
                 if (existingOrder) {
@@ -105,7 +106,6 @@ const createDeliveryNoteService = async (user, data) => {
             }
         }
 
-
         await deliveryNote.update(
             {
                 total_weight,
@@ -119,11 +119,13 @@ const createDeliveryNoteService = async (user, data) => {
         await transaction.commit();
         return {
             ...responseCodes.CREATE_DELIVERY_SUCCESS,
-            deliveryNote,
+            DT: {
+                deliveryNote,
+            },
         };
     } catch (error) {
         await transaction.rollback();
-        console.error(error);
+        logger.logError('DeliveryNote service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -133,51 +135,61 @@ const getAllDeliveryNoteService = async (page, pageSize) => {
         const deliveryNotes = await DeliveryNote.findAndCountAll({
             deliveryNote: [['update_at', 'DESC']],
             limit: pageSize,
-            offset: (page - 1) * pageSize
+            offset: (page - 1) * pageSize,
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            deliveryNotes
-        }
+            DT: {
+                deliveryNotes,
+            },
+        };
     } catch (error) {
-        console.error(error);
+        logger.logError('DeliveryNote service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
 
 const getDeliveryNoteByIdService = async (id) => {
     try {
-        const deliveryNote = await DeliveryNote.findOne({ 
+        const deliveryNote = await DeliveryNote.findOne({
             where: { id },
             include: [
                 {
                     model: Customer,
                     as: 'customer',
-                    attributes: ['name', 'id', 'phone', 'address']
+                    attributes: ['name', 'id', 'phone', 'address'],
                 },
                 {
                     model: Order,
                     as: 'orders',
-                    attributes: ['id', 'total_amount', 'amount_paid', 'outstanding_amount', 'weight'],
-                    include: [
-                        { model: BOL, as: 'bol', attributes: ['bol_code'] }
-                    ]
+                    attributes: [
+                        'id',
+                        'total_amount',
+                        'amount_paid',
+                        'outstanding_amount',
+                        'weight',
+                    ],
+                    include: [{ model: BOL, as: 'bol', attributes: ['bol_code'] }],
                 },
                 {
                     model: Consignment,
                     as: 'consignments',
-                    attributes: ['id', 'total_amount', 'amount_paid', 'outstanding_amount', 'weight'],
-                    include: [
-                        { model: BOL, as: 'bol', attributes: ['bol_code'] }
-                    ]
+                    attributes: [
+                        'id',
+                        'total_amount',
+                        'amount_paid',
+                        'outstanding_amount',
+                        'weight',
+                    ],
+                    include: [{ model: BOL, as: 'bol', attributes: ['bol_code'] }],
                 },
                 {
                     model: History,
                     as: 'histories',
-                    include: [{ model: Employee, as: 'employee', attributes: ['name'] }]
-                }
-            ]
+                    include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
+                },
+            ],
         });
         if (!deliveryNote) {
             return responseCodes.NOT_FOUND;
@@ -185,13 +197,13 @@ const getDeliveryNoteByIdService = async (id) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            deliveryNote
-        }
+            deliveryNote,
+        };
     } catch (error) {
-        console.error(error);
+        logger.logError('DeliveryNote service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const queryDeliveryNoteService = async (query, page, pageSize) => {
     try {
@@ -204,7 +216,7 @@ const queryDeliveryNoteService = async (query, page, pageSize) => {
         if (query.search) {
             conditions[Op.or] = [
                 { customer_id: { [Op.like]: `%${query.search}%` } },
-                { id: { [Op.like]: `%${query.search}%` } }
+                { id: { [Op.like]: `%${query.search}%` } },
             ];
         }
 
@@ -214,7 +226,7 @@ const queryDeliveryNoteService = async (query, page, pageSize) => {
 
             if (!isNaN(fromDate) && !isNaN(toDate)) {
                 conditions.update_at = {
-                    [Op.between]: [fromDate, toDate]
+                    [Op.between]: [fromDate, toDate],
                 };
             }
         }
@@ -224,28 +236,30 @@ const queryDeliveryNoteService = async (query, page, pageSize) => {
             deliveryNote: [['update_at', 'DESC']],
             limit: pageSize,
             offset: (page - 1) * pageSize,
-            order: [['update_at', 'DESC']], 
+            order: [['update_at', 'DESC']],
             distinct: true,
             include: [
                 {
                     model: Customer,
                     as: 'customer',
-                    attributes: ['name', 'id']
+                    attributes: ['name', 'id'],
                 },
                 {
                     model: History,
                     as: 'histories',
-                    include: [{ model: Employee, as: 'employee', attributes: ['name'] }]
-                }
+                    include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
+                },
             ],
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            deliveryNotes
-        }
+            DT: {
+                deliveryNotes,
+            },
+        };
     } catch (error) {
-        console.error(error);
+        logger.logError('DeliveryNote service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -259,11 +273,12 @@ const updateDeliveryNoteService = async (id, data) => {
         await deliveryNote.update(data);
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            deliveryNote
+            DT: {
+                deliveryNote,
+            },
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('DeliveryNote service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -274,8 +289,28 @@ const cancelDeliveryNoteService = async (user, id) => {
         const deliveryNote = await DeliveryNote.findOne({
             where: { id },
             include: [
-                { model: Order, as: 'orders', attributes: ['id', 'total_amount', 'amount_paid', 'outstanding_amount', 'weight'] },   
-                { model: Consignment, as: 'consignments', attributes: ['id', 'total_amount', 'amount_paid', 'outstanding_amount', 'weight'] },
+                {
+                    model: Order,
+                    as: 'orders',
+                    attributes: [
+                        'id',
+                        'total_amount',
+                        'amount_paid',
+                        'outstanding_amount',
+                        'weight',
+                    ],
+                },
+                {
+                    model: Consignment,
+                    as: 'consignments',
+                    attributes: [
+                        'id',
+                        'total_amount',
+                        'amount_paid',
+                        'outstanding_amount',
+                        'weight',
+                    ],
+                },
             ],
             transaction,
         });
@@ -296,7 +331,7 @@ const cancelDeliveryNoteService = async (user, id) => {
                 await order.update(
                     {
                         delivery_id: null,
-                        status: 'vietnam_warehouse_received', 
+                        status: 'vietnam_warehouse_received',
                     },
                     { transaction, user }
                 );
@@ -308,7 +343,7 @@ const cancelDeliveryNoteService = async (user, id) => {
                 await consignment.update(
                     {
                         delivery_id: null,
-                        status: 'vietnam_warehouse_received', 
+                        status: 'vietnam_warehouse_received',
                     },
                     { transaction, user }
                 );
@@ -322,7 +357,7 @@ const cancelDeliveryNoteService = async (user, id) => {
         };
     } catch (error) {
         await transaction.rollback();
-        console.error(error);
+        logger.logError('DeliveryNote service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -357,7 +392,7 @@ const exportDeliveryNoteService = async (user, id) => {
                     type: 'payment',
                     content: 'Thanh toán đơn hàng ' + order.id,
                     employee_id: user.id,
-                }
+                };
                 await paymentTransactionService(paymentData, transaction);
                 await order.update(
                     {
@@ -377,7 +412,7 @@ const exportDeliveryNoteService = async (user, id) => {
                     type: 'payment',
                     content: 'Thanh toán đơn ký gửi ' + consignment.id,
                     employee_id: user.id,
-                }
+                };
                 await paymentTransactionService(paymentData, transaction);
                 await consignment.update(
                     {
@@ -396,17 +431,23 @@ const exportDeliveryNoteService = async (user, id) => {
                 type: 'payment',
                 content: 'Thanh toán phí phát sinh của phiếu xuất kho ' + deliveryNote.id,
                 employee_id: user.id,
-            }
+            };
             await paymentTransactionService(paymentData, transaction);
         }
 
-        await deliveryNote.update({ status: 'exported', amount_paid: deliveryNote.total_amount }, { transaction, user });
-        const customer = await Customer.findOne({ where: { id: deliveryNote.customer_id }, transaction });
+        await deliveryNote.update(
+            { status: 'exported', amount_paid: deliveryNote.total_amount },
+            { transaction, user }
+        );
+        const customer = await Customer.findOne({
+            where: { id: deliveryNote.customer_id },
+            transaction,
+        });
 
         if (customer) {
             await customer.update(
-                { 
-                    accumulation: customer.accumulation + deliveryNote.total_amount 
+                {
+                    accumulation: customer.accumulation + deliveryNote.total_amount,
                 },
                 { transaction, user }
             );
@@ -418,11 +459,10 @@ const exportDeliveryNoteService = async (user, id) => {
             deliveryNote,
         };
     } catch (error) {
-
-        console.error(error);
+        logger.logError('DeliveryNote service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 module.exports = {
     createDeliveryNoteService,
@@ -432,4 +472,4 @@ module.exports = {
     updateDeliveryNoteService,
     cancelDeliveryNoteService,
     exportDeliveryNoteService,
-}
+};

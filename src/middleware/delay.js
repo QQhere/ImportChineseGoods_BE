@@ -1,4 +1,3 @@
-
 const delay = (req, res, next) => {
     setTimeout(() => {
         if (req.headers.authorization) {
@@ -6,6 +5,6 @@ const delay = (req, res, next) => {
         }
         next();
     }, 150000); //ms
-}
+};
 
 module.exports = delay;

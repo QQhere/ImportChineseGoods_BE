@@ -8,7 +8,8 @@ const DeliveryNote = sequelize.models.DeliveryNote;
 const Customer = sequelize.models.Customer;
 const BOL = sequelize.models.BOL;
 const History = sequelize.models.History;
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
+const logger = require('../config/logger');
 
 const { Op } = require('sequelize');
 
@@ -24,29 +25,33 @@ const getOverviewService = async (user) => {
                 },
             });
 
-            const warehouseVN = await Order.count({
-                where: {
-                    status: 'vietnam_warehouse_received',
-                },
-            }) + await Consignment.count({
-                where: {
-                    status: 'vietnam_warehouse_received',
-                },
-            });
+            const warehouseVN =
+                (await Order.count({
+                    where: {
+                        status: 'vietnam_warehouse_received',
+                    },
+                })) +
+                (await Consignment.count({
+                    where: {
+                        status: 'vietnam_warehouse_received',
+                    },
+                }));
 
-            const warehouseTQ = await Order.count({
-                where: {
-                    status: 'china_warehouse_received',
-                },
-            }) + await Consignment.count({
-                where: {
-                    status: 'china_warehouse_received',
-                },
-            });
+            const warehouseTQ =
+                (await Order.count({
+                    where: {
+                        status: 'china_warehouse_received',
+                    },
+                })) +
+                (await Consignment.count({
+                    where: {
+                        status: 'china_warehouse_received',
+                    },
+                }));
 
             return {
                 ...responseCodes.GET_DATA_SUCCESS,
-                data: {
+                DT: {
                     deliveryNoteCount,
                     warehouseVN,
                     warehouseTQ,
@@ -108,7 +113,7 @@ const getOverviewService = async (user) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            data: {
+            DT: {
                 ordersCount,
                 consignmentsCount,
                 complaintsCount,
@@ -116,7 +121,7 @@ const getOverviewService = async (user) => {
             },
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('AdminData service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -129,13 +134,15 @@ const getAllCustomerService = async () => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            data: customers,
+            DT: {
+                customers,
+            },
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('AdminData service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const getCustomerService = async (query) => {
     const customerConditions = {};
@@ -143,7 +150,7 @@ const getCustomerService = async (query) => {
     if (query?.search) {
         customerConditions[Op.or] = [
             { id: { [Op.like]: `%${query.search}%` } },
-            { name: { [Op.like]: `%${query.search}%` } }
+            { name: { [Op.like]: `%${query.search}%` } },
         ];
     }
 
@@ -155,11 +162,13 @@ const getCustomerService = async (query) => {
 
     return {
         ...responseCodes.GET_DATA_SUCCESS,
-        data: customers,
-    }
+        DT: {
+            customers,
+        },
+    };
 };
 
-const getOrderByCustomerService = async ({customer, type, status}) => {
+const getOrderByCustomerService = async ({ customer, type, status }) => {
     try {
         let orders = [];
 
@@ -170,7 +179,15 @@ const getOrderByCustomerService = async ({customer, type, status}) => {
                     status: status,
                 },
                 distinct: true,
-                attributes: ['id', 'total_amount', 'status', 'amount_paid', 'outstanding_amount', 'update_at', 'weight'],
+                attributes: [
+                    'id',
+                    'total_amount',
+                    'status',
+                    'amount_paid',
+                    'outstanding_amount',
+                    'update_at',
+                    'weight',
+                ],
                 include: [
                     {
                         model: BOL,
@@ -180,9 +197,9 @@ const getOrderByCustomerService = async ({customer, type, status}) => {
                     {
                         model: History,
                         as: 'histories',
-                    }
+                    },
                 ],
-                order: [['update_at', 'DESC']]
+                order: [['update_at', 'DESC']],
             });
         } else {
             orders = await Consignment.findAndCountAll({
@@ -191,7 +208,15 @@ const getOrderByCustomerService = async ({customer, type, status}) => {
                     status: status,
                 },
                 distinct: true,
-                attributes: ['id', 'total_amount', 'status', 'amount_paid', 'outstanding_amount', 'update_at', 'weight'],
+                attributes: [
+                    'id',
+                    'total_amount',
+                    'status',
+                    'amount_paid',
+                    'outstanding_amount',
+                    'update_at',
+                    'weight',
+                ],
                 include: [
                     {
                         model: BOL,
@@ -201,26 +226,27 @@ const getOrderByCustomerService = async ({customer, type, status}) => {
                     {
                         model: History,
                         as: 'histories',
-                    }
+                    },
                 ],
-                order: [['update_at', 'DESC']]
+                order: [['update_at', 'DESC']],
             });
         }
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            data: orders,
+            DT: {
+                orders,
+            },
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('AdminData service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
-
+};
 
 module.exports = {
     getOverviewService,
     getAllCustomerService,
     getCustomerService,
-    getOrderByCustomerService
-}
+    getOrderByCustomerService,
+};

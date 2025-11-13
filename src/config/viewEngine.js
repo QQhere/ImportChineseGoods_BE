@@ -7,6 +7,6 @@ const configViewEngine = (app) => {
 
     //config static files: image/css/js
     app.use(express.static(path.join('./src', 'public')));
-}
+};
 
 module.exports = configViewEngine;

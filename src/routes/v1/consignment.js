@@ -8,20 +8,30 @@ const {
     updateConsignment,
     cancelConsignment,
     customerCancelConsignment,
-    deleteConsignment
+    deleteConsignment,
 } = require('../../controllers/consignmentController');
 const checkRole = require('../../middleware/checkRole');
+const {
+    validateCreateConsignment,
+    validateUpdateConsignment,
+    validatePagination,
+} = require('../../middleware/validators/consignmentValidator');
 
 const router = express.Router(); // /v1/api
 
-router.get("/", checkRole('exclude', ['customer']), getAllConsignment);
-router.post("/new", createConsignment);
-router.get("/query", queryConsignment);
-router.get("/customer", getConsignmentByCustomerId);
-router.get("/:id", getConsignmentById);
-router.patch("/cancel/:id", checkRole('include', ['admin']), cancelConsignment);
-router.patch("/customer-cancel/:id", checkRole('include', ['customer']), customerCancelConsignment);
-router.patch("/:id", checkRole('exclude', ['customer']), updateConsignment);
-router.delete("/:id", checkRole('include', ['customer']), deleteConsignment);
+router.get('/', checkRole('exclude', ['customer']), validatePagination, getAllConsignment);
+router.post('/new', validateCreateConsignment, createConsignment);
+router.get('/query', validatePagination, queryConsignment);
+router.get('/customer', validatePagination, getConsignmentByCustomerId);
+router.get('/:id', getConsignmentById);
+router.patch('/cancel/:id', checkRole('include', ['admin']), cancelConsignment);
+router.patch('/customer-cancel/:id', checkRole('include', ['customer']), customerCancelConsignment);
+router.patch(
+    '/:id',
+    checkRole('exclude', ['customer']),
+    validateUpdateConsignment,
+    updateConsignment
+);
+router.delete('/:id', checkRole('include', ['customer']), deleteConsignment);
 
-module.exports = router; 
+module.exports = router;

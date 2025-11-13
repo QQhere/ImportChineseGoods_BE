@@ -5,38 +5,41 @@ module.exports = (sequelize) => {
         static associate(models) {
             Warehouse.hasMany(models.Consignment, {
                 foreignKey: 'warehouse_id',
-                as: 'consignments'
+                as: 'consignments',
             });
 
             Warehouse.hasMany(models.Order, {
                 foreignKey: 'warehouse_id',
-                as: 'orders'
+                as: 'orders',
             });
         }
     }
 
-    Warehouse.init({
-        id: {
-            type: DataTypes.INTEGER,
-            primaryKey: true,
-            autoIncrement: true,
+    Warehouse.init(
+        {
+            id: {
+                type: DataTypes.INTEGER,
+                primaryKey: true,
+                autoIncrement: true,
+            },
+            name: {
+                type: DataTypes.STRING,
+                allowNull: false,
+            },
+            address: {
+                type: DataTypes.TEXT,
+                allowNull: true,
+            },
         },
-        name: {
-            type: DataTypes.STRING,
-            allowNull: false
-        },
-        address: {
-            type: DataTypes.TEXT,
-            allowNull: true
+        {
+            timestamps: true,
+            createdAt: 'create_at',
+            updatedAt: 'update_at',
+            tableName: 'warehouses',
+            modelName: 'Warehouse',
+            sequelize,
         }
-    }, {
-        timestamps: true,
-        createdAt: 'create_at',
-        updatedAt: 'update_at',
-        tableName: 'warehouses',
-        modelName: 'Warehouse',
-        sequelize,
-    });
+    );
 
     return Warehouse;
 };

@@ -7,8 +7,9 @@ const Complaint = sequelize.models.Complaint;
 const Employee = sequelize.models.Employee;
 const Customer = sequelize.models.Customer;
 const History = sequelize.models.History;
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
 const { Op, Sequelize } = require('sequelize');
+const logger = require('../config/logger');
 
 const createComplaintService = async (customerId, data) => {
     try {
@@ -26,23 +27,25 @@ const createComplaintService = async (customerId, data) => {
             }
         }
 
-        data.status = "pending";
-        data.customer_id = customerId
+        data.status = 'pending';
+        data.customer_id = customerId;
 
         const result = await Complaint.create(data);
 
         return {
             ...responseCodes.CREATE_COMPLAINT_SUCCES,
-            complaint: result,
+            DT: {
+                complaint: result,
+            },
         };
     } catch (error) {
-        console.log(error);
+        logger.logError('Complaint service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
 
 const getAllComplaintService = async (page, pageSize) => {
-    try {;
+    try {
         const complaints = await Complaint.findAndCountAll({
             order: [['update_at', 'DESC']],
             offset: (page - 1) * pageSize,
@@ -51,10 +54,10 @@ const getAllComplaintService = async (page, pageSize) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            complaints
+            complaints,
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('Complaint service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -73,9 +76,7 @@ const queryComplaintService = async (user, query, page, pageSize) => {
         }
 
         if (query?.search) {
-            conditions[Op.or] = [
-                { customer_id: { [Op.like]: `%${query.search}%` } },
-            ];
+            conditions[Op.or] = [{ customer_id: { [Op.like]: `%${query.search}%` } }];
         }
 
         if (query?.dateRange) {
@@ -84,7 +85,7 @@ const queryComplaintService = async (user, query, page, pageSize) => {
 
             if (!isNaN(fromDate) && !isNaN(toDate)) {
                 conditions.update_at = {
-                    [Op.between]: [fromDate, toDate]
+                    [Op.between]: [fromDate, toDate],
                 };
             }
         }
@@ -96,30 +97,32 @@ const queryComplaintService = async (user, query, page, pageSize) => {
                 {
                     model: Customer,
                     as: 'customer',
-                    attributes: ['name', 'id']
+                    attributes: ['name', 'id'],
                 },
                 {
                     model: History,
                     as: 'histories',
-                    include: [{ model: Employee, as: 'employee', attributes: ['name'] }]
+                    include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
                 },
                 {
                     model: Employee,
                     as: 'employee',
-                    attributes: ['name']
-                }
+                    attributes: ['name'],
+                },
             ],
             where: conditions,
             limit: pageSize,
-            offset: (page - 1) * pageSize
+            offset: (page - 1) * pageSize,
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            complaints
+            DT: {
+                complaints,
+            },
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('Complaint service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -131,20 +134,18 @@ const getComplaintsByCustomerIdService = async (customerId, page, pageSize) => {
             order: [['update_at', 'DESC']],
             offset: (page - 1) * pageSize,
             limit: pageSize,
-            include: [
-                { model: Employee, as: 'employee', attributes: ['name'] } 
-            ]
+            include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            complaints
+            complaints,
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('Complaint service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const updateComplaintService = async (id, user, data) => {
     try {
@@ -155,27 +156,25 @@ const updateComplaintService = async (id, user, data) => {
         await complaint.update(data, { user });
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            complaint
+            complaint,
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Complaint service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
 
 const deleteComplaintService = async (user, id) => {
     try {
-        const complaint = await Complaint.findOne({where: { id } });
+        const complaint = await Complaint.findOne({ where: { id } });
         if (!complaint) {
             return responseCodes.NOT_FOUND;
         }
 
-        await complaint.update({ status: "cancelled" }, { user });
+        await complaint.update({ status: 'cancelled' }, { user });
         return responseCodes.DELETE_ORDER_SUCCESS;
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Complaint service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -187,19 +186,17 @@ const confirmProcessService = async (user, id) => {
             return responseCodes.NOT_FOUND;
         }
 
-        if (complaint.status !== "pending") {
+        if (complaint.status !== 'pending') {
             return responseCodes.COMPLAINT_ALREADY_PROCESSED;
         }
 
-        await complaint.update({ status: "processing", employee_id: user.id }, { user });
+        await complaint.update({ status: 'processing', employee_id: user.id }, { user });
         return responseCodes.CONFIRM_PROCESS_SUCCESS;
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Complaint service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
-
+};
 
 module.exports = {
     createComplaintService,
@@ -208,5 +205,5 @@ module.exports = {
     updateComplaintService,
     deleteComplaintService,
     confirmProcessService,
-    queryComplaintService
-}
+    queryComplaintService,
+};

@@ -6,23 +6,24 @@ const Consignment = sequelize.models.Consignment;
 const Customer = sequelize.models.Customer;
 const Employee = sequelize.models.Employee;
 
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
+const logger = require('../config/logger');
 
 const { Op, literal } = require('sequelize');
 
 const normalQuery = async (query) => {
     const conditions = {};
     if (query?.dateRange) {
-        conditions.update_at = { [Op.between]: query.dateRange }
+        conditions.update_at = { [Op.between]: query.dateRange };
     }
 
     if (query?.employee && query.employee !== 'all') {
         const customerIds = await Customer.findAll({
             attributes: ['id'],
-            where: { sales_id: query.employee }
+            where: { sales_id: query.employee },
         });
 
-        const customerIdList = customerIds.map(c => c.id);
+        const customerIdList = customerIds.map((c) => c.id);
 
         if (customerIdList.length) {
             conditions.customer_id = { [Op.in]: customerIdList };
@@ -34,7 +35,7 @@ const normalQuery = async (query) => {
     conditions.status = 'exported';
 
     return conditions;
-}
+};
 
 const getOrderService = async (query, page, pageSize) => {
     try {
@@ -53,16 +54,18 @@ const getOrderService = async (query, page, pageSize) => {
                     {
                         model: Customer,
                         as: 'customer',
-                        attributes: ['name', 'id']
-                    }
-                ]
+                        attributes: ['name', 'id'],
+                    },
+                ],
             });
 
             return {
                 ...responseCodes.GET_DATA_SUCCESS,
-                data: orders.rows,
-                count: orders.count
-            }
+                DT: {
+                    data: orders.rows,
+                    count: orders.count,
+                },
+            };
         }
 
         if (query.type === 'consignment') {
@@ -75,21 +78,23 @@ const getOrderService = async (query, page, pageSize) => {
                     {
                         model: Customer,
                         as: 'customer',
-                        attributes: ['name', 'id']
-                    }
-                ]
+                        attributes: ['name', 'id'],
+                    },
+                ],
             });
 
             return {
                 ...responseCodes.GET_DATA_SUCCESS,
-                data: consignments.rows,
-                count: consignments.count
-            }
+                DT: {
+                    data: consignments.rows,
+                    count: consignments.count,
+                },
+            };
         }
 
-        let whereClauseOrder = [];
-        let whereClauseConsignment = [];
-        let replacements = {};
+        const whereClauseOrder = [];
+        const whereClauseConsignment = [];
+        const replacements = {};
 
         if (conditions.update_at) {
             whereClauseOrder.push('o.update_at BETWEEN :fromDate AND :toDate');
@@ -115,8 +120,12 @@ const getOrderService = async (query, page, pageSize) => {
             replacements.status = conditions.status;
         }
 
-        const whereClauseOrderStr = whereClauseOrder.length ? whereClauseOrder.join(' AND ') : '1=1';
-        const whereClauseConsignmentStr = whereClauseConsignment.length ? whereClauseConsignment.join(' AND ') : '1=1';
+        const whereClauseOrderStr = whereClauseOrder.length
+            ? whereClauseOrder.join(' AND ')
+            : '1=1';
+        const whereClauseConsignmentStr = whereClauseConsignment.length
+            ? whereClauseConsignment.join(' AND ')
+            : '1=1';
 
         const mergedResults = await sequelize.query(
             `
@@ -142,49 +151,55 @@ const getOrderService = async (query, page, pageSize) => {
                 replacements: {
                     ...replacements,
                     pageSize,
-                    offset: (page - 1) * pageSize
+                    offset: (page - 1) * pageSize,
                 },
-                type: sequelize.QueryTypes.SELECT
+                type: sequelize.QueryTypes.SELECT,
             }
         );
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            data: mergedResults,
-            count: mergedResults.length
-        }
+            DT: {
+                data: mergedResults,
+                count: mergedResults.length,
+            },
+        };
     } catch (error) {
-        console.log('error', error);
+        logger.logError('Statistics service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const revenueStatisticsService = async (query, page, pageSize) => {
     try {
         const conditions = await normalQuery(query);
-        const revenue = {}
+        const revenue = {};
 
         if (query.type !== 'consignment') {
-
             revenue.totalOrder = await Order.count({
-                where: conditions
+                where: conditions,
             });
 
             revenue.totalRevenueOrder = await Order.sum('total_amount', {
-                where: conditions
+                where: conditions,
             });
 
             revenue.totalCommodityMoneyTQ = await Order.sum('commodity_money', {
-                where: conditions
+                where: conditions,
             });
 
             const orders = await Order.findAll({
-                attributes: ['commodity_money', 'applicable_rate', 'shipping_fee', 'shipping_discount'],
-                where: conditions
+                attributes: [
+                    'commodity_money',
+                    'applicable_rate',
+                    'shipping_fee',
+                    'shipping_discount',
+                ],
+                where: conditions,
             });
 
             revenue.totalCommodityMoneyVN = orders.reduce((sum, order) => {
-                return sum + (order.commodity_money * order.applicable_rate);
+                return sum + order.commodity_money * order.applicable_rate;
             }, 0);
 
             revenue.totalShippingFee = orders.reduce((sum, order) => {
@@ -194,16 +209,16 @@ const revenueStatisticsService = async (query, page, pageSize) => {
 
         if (query.type !== 'order') {
             revenue.totalConsignment = await Consignment.count({
-                where: conditions
+                where: conditions,
             });
 
             revenue.totalRevenueConsignment = await Consignment.sum('total_amount', {
-                where: conditions
+                where: conditions,
             });
 
             const consignments = await Consignment.findAll({
                 attributes: ['shipping_fee', 'shipping_discount'],
-                where: conditions
+                where: conditions,
             });
 
             revenue.totalConsignmentShippingFee = consignments.reduce((sum, consignment) => {
@@ -214,49 +229,64 @@ const revenueStatisticsService = async (query, page, pageSize) => {
         if (revenue) {
             return {
                 ...responseCodes.GET_DATA_SUCCESS,
-                statistics: {
-                    count: (revenue?.totalOrder || 0) + (revenue?.totalConsignment || 0),
-                    totalRevenue: (revenue?.totalRevenueOrder || 0) + (revenue?.totalRevenueConsignment || 0),
-                    totalCommodityMoneyTQ: revenue?.totalCommodityMoneyTQ || 0,
-                    totalCommodityMoneyVN: revenue?.totalCommodityMoneyVN || 0,
-                    totalShippingFee: (revenue?.totalShippingFee || 0) + (revenue?.totalConsignmentShippingFee || 0)
-                }
-            }
+                DT: {
+                    statistics: {
+                        count: (revenue?.totalOrder || 0) + (revenue?.totalConsignment || 0),
+                        totalRevenue:
+                            (revenue?.totalRevenueOrder || 0) +
+                            (revenue?.totalRevenueConsignment || 0),
+                        totalCommodityMoneyTQ: revenue?.totalCommodityMoneyTQ || 0,
+                        totalCommodityMoneyVN: revenue?.totalCommodityMoneyVN || 0,
+                        totalShippingFee:
+                            (revenue?.totalShippingFee || 0) +
+                            (revenue?.totalConsignmentShippingFee || 0),
+                    },
+                },
+            };
         } else {
             return responseCodes.NOT_FOUND;
         }
-    }
-    catch (error) {
-        console.log('error', error);
+    } catch (error) {
+        logger.logError('Statistics service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const profitStatisticsService = async (query, page, pageSize) => {
     try {
         const conditions = await normalQuery(query);
-        const revenue = {}
+        const revenue = {};
 
         if (query.type !== 'consignment') {
             revenue.totalOrder = await Order.count({
-                where: conditions
+                where: conditions,
             });
 
             revenue.totalRevenueOrder = await Order.sum('total_amount', {
-                where: conditions
+                where: conditions,
             });
 
             revenue.totalCommodityMoneyTQ = await Order.sum('commodity_money', {
-                where: conditions
+                where: conditions,
             });
 
             const orders = await Order.findAll({
-                attributes: ['commodity_money', 'applicable_rate', 'original_rate', 'shipping_fee', 'shipping_discount', 'weight', 'original_weight_fee', 'total_amount', 'actual_payment_amount'],
-                where: conditions
+                attributes: [
+                    'commodity_money',
+                    'applicable_rate',
+                    'original_rate',
+                    'shipping_fee',
+                    'shipping_discount',
+                    'weight',
+                    'original_weight_fee',
+                    'total_amount',
+                    'actual_payment_amount',
+                ],
+                where: conditions,
             });
 
             revenue.totalCommodityMoneyVN = orders.reduce((sum, order) => {
-                return sum + (order.commodity_money * order.applicable_rate);
+                return sum + order.commodity_money * order.applicable_rate;
             }, 0);
 
             revenue.totalShippingFee = orders.reduce((sum, order) => {
@@ -264,22 +294,33 @@ const profitStatisticsService = async (query, page, pageSize) => {
             }, 0);
 
             revenue.totalProfit = orders.reduce((sum, order) => {
-                return sum + order.total_amount - order.actual_payment_amount * order.applicable_rate - order.weight * order.original_weight_fee;
+                return (
+                    sum +
+                    order.total_amount -
+                    order.actual_payment_amount * order.applicable_rate -
+                    order.weight * order.original_weight_fee
+                );
             }, 0);
         }
 
         if (query.type !== 'order') {
             revenue.totalConsignment = await Consignment.count({
-                where: conditions
+                where: conditions,
             });
 
             revenue.totalRevenueConsignment = await Consignment.sum('total_amount', {
-                where: conditions
+                where: conditions,
             });
 
             const consignments = await Consignment.findAll({
-                attributes: ['shipping_fee', 'shipping_discount', 'weight', 'original_weight_fee', 'total_amount'],
-                where: conditions
+                attributes: [
+                    'shipping_fee',
+                    'shipping_discount',
+                    'weight',
+                    'original_weight_fee',
+                    'total_amount',
+                ],
+                where: conditions,
             });
 
             revenue.totalConsignmentShippingFee = consignments.reduce((sum, consignment) => {
@@ -287,31 +328,41 @@ const profitStatisticsService = async (query, page, pageSize) => {
             }, 0);
 
             revenue.totalConsignmentProfit = consignments.reduce((sum, consignment) => {
-                return sum + consignment.total_amount - consignment.weight * consignment.original_weight_fee;
+                return (
+                    sum +
+                    consignment.total_amount -
+                    consignment.weight * consignment.original_weight_fee
+                );
             }, 0);
         }
 
         if (revenue) {
             return {
                 ...responseCodes.GET_DATA_SUCCESS,
-                statistics: {
-                    count: (revenue?.totalOrder || 0) + (revenue?.totalConsignment || 0),
-                    totalRevenue: (revenue?.totalRevenueOrder || 0) + (revenue?.totalRevenueConsignment || 0),
-                    totalCommodityMoneyTQ: revenue?.totalCommodityMoneyTQ || 0,
-                    totalCommodityMoneyVN: revenue?.totalCommodityMoneyVN || 0,
-                    totalShippingFee: (revenue?.totalShippingFee || 0) + (revenue?.totalConsignmentShippingFee || 0),
-                    totalProfit: (revenue?.totalProfit || 0) + (revenue?.totalConsignmentProfit || 0)
-                }
-            }
+                DT: {
+                    statistics: {
+                        count: (revenue?.totalOrder || 0) + (revenue?.totalConsignment || 0),
+                        totalRevenue:
+                            (revenue?.totalRevenueOrder || 0) +
+                            (revenue?.totalRevenueConsignment || 0),
+                        totalCommodityMoneyTQ: revenue?.totalCommodityMoneyTQ || 0,
+                        totalCommodityMoneyVN: revenue?.totalCommodityMoneyVN || 0,
+                        totalShippingFee:
+                            (revenue?.totalShippingFee || 0) +
+                            (revenue?.totalConsignmentShippingFee || 0),
+                        totalProfit:
+                            (revenue?.totalProfit || 0) + (revenue?.totalConsignmentProfit || 0),
+                    },
+                },
+            };
         } else {
             return responseCodes.NOT_FOUND;
         }
-    }
-    catch (error) {
-        console.log('error', error);
+    } catch (error) {
+        logger.logError('Statistics service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const debtStatisticsService = async (query, page, pageSize) => {
     try {
@@ -322,8 +373,8 @@ const debtStatisticsService = async (query, page, pageSize) => {
         }
 
         conditions.balance = {
-            [Op.lt]: 0
-        }
+            [Op.lt]: 0,
+        };
 
         const customers = await Customer.findAndCountAll({
             attributes: ['id', 'name', 'balance', 'phone', 'accumulation', 'create_at'],
@@ -332,27 +383,29 @@ const debtStatisticsService = async (query, page, pageSize) => {
                 {
                     model: Employee,
                     as: 'sales',
-                    attributes: ['name']
-                }
+                    attributes: ['name'],
+                },
             ],
             order: [['create_at', 'DESC']],
             limit: pageSize,
-            offset: (page - 1) * pageSize
+            offset: (page - 1) * pageSize,
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            customers
-        }
+            DT: {
+                customers,
+            },
+        };
     } catch (error) {
-        console.log('error', error);
+        logger.logError('Statistics service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 module.exports = {
     revenueStatisticsService,
     profitStatisticsService,
     debtStatisticsService,
     getOrderService,
-}
+};

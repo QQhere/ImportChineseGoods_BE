@@ -5,11 +5,14 @@ const jwt = require('jsonwebtoken');
 const sequelize = require('../config');
 const Customer = sequelize.models.Customer;
 const Employee = sequelize.models.Employee;
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
 const { Op, literal } = require('sequelize');
 const { name } = require('ejs');
+const { validatePassword, sanitizePassword } = require('../utils/passwordValidator');
+const { SECURITY, PAGINATION } = require('../constants/businessRules');
+const logger = require('../config/logger');
 
-const saltRounds = 10;
+const saltRounds = SECURITY.BCRYPT_SALT_ROUNDS;
 
 const createCustomerService = async (data) => {
     try {
@@ -43,7 +46,19 @@ const createCustomerService = async (data) => {
             return responseCodes.PHONE_EXISTS;
         }
 
-        const hashPassword = await bcrypt.hash(data.password, saltRounds);
+        // Validate password strength
+        const sanitizedPassword = sanitizePassword(data.password);
+        const passwordValidation = validatePassword(sanitizedPassword);
+
+        if (!passwordValidation.isValid) {
+            return {
+                EC: -1,
+                EM: 'Mật khẩu không đủ mạnh',
+                DT: { errors: passwordValidation.errors },
+            };
+        }
+
+        const hashPassword = await bcrypt.hash(sanitizedPassword, saltRounds);
 
         const customers = await Customer.create({
             id: newId,
@@ -55,10 +70,12 @@ const createCustomerService = async (data) => {
 
         return {
             ...responseCodes.REGISTER_SUCCESS,
-            customer: customers
+            DT: {
+                customer: customers,
+            },
         };
     } catch (error) {
-        console.log(error);
+        logger.logError('Customer service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -72,36 +89,38 @@ const loginCustomerService = async (data) => {
             const match = await bcrypt.compare(data.password, customer.password);
             if (!match) {
                 return responseCodes.INVALID_CREDENTIALS;
-            }
-            else {
+            } else {
                 //create access token
                 const payload = {
                     id: customer.id,
                     email: customer.email,
                     name: customer.name,
                     role: 'customer',
-                }
+                };
 
                 const access_token = jwt.sign(payload, process.env.JWT_SECRET, {
                     expiresIn: process.env.JWT_EXPIRE,
                 });
+
+                // Return token to be set as HTTP-only cookie by controller
                 return {
                     ...responseCodes.LOGIN_SUCCESS,
-                    access_token,
-                    user: {
-                        id: customer.id,
-                        name: customer.name,
-                        email: customer.email,
-                        avatar: customer.avatar,
-                    }
-                }
+                    DT: {
+                        access_token,
+                        user: {
+                            id: customer.id,
+                            name: customer.name,
+                            email: customer.email,
+                            avatar: customer.avatar,
+                        },
+                    },
+                };
             }
         } else {
             return responseCodes.INVALID_CREDENTIALS;
         }
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Customer service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -113,17 +132,17 @@ const getAllCustomerService = async (page, pageSize) => {
             offset: (page - 1) * pageSize,
             limit: pageSize,
             where: {
-                is_active: true
+                is_active: true,
             },
             order: [['update_at', 'DESC']],
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            result
-        }
+            DT: result,
+        };
     } catch (error) {
-        console.log(error);
+        logger.logError('Customer service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -138,11 +157,12 @@ const updateCustomerService = async (id, data) => {
         await customer.update(data);
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            customer
+            DT: {
+                customer,
+            },
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Customer service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -155,12 +175,11 @@ const deleteCustomerService = async (id) => {
         }
 
         await customer.update({
-            is_active: false
+            is_active: false,
         });
         return responseCodes.DELETE_SUCCESS;
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Customer service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -174,19 +193,21 @@ const getCustomerByIdService = async (id) => {
                 {
                     model: Employee,
                     as: 'sales',
-                    attributes: ['id', 'name']
-                }
-            ]
+                    attributes: ['id', 'name'],
+                },
+            ],
         });
         if (!customer) {
             return responseCodes.ACCOUNT_NOT_FOUND;
         }
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            customer
-        }
+            DT: {
+                customer,
+            },
+        };
     } catch (error) {
-        console.log(error);
+        logger.logError('Customer service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -200,7 +221,7 @@ const searchCustomerService = async (query, page, pageSize) => {
                 { email: { [Op.like]: `%${query.search}%` } },
                 { id: { [Op.like]: `%${query.search}%` } },
                 { phone: { [Op.like]: `%${query.search}%` } },
-                { name: { [Op.like]: `%${query.search}%` } }
+                { name: { [Op.like]: `%${query.search}%` } },
             ];
         }
 
@@ -210,7 +231,7 @@ const searchCustomerService = async (query, page, pageSize) => {
 
             if (!isNaN(fromDate) && !isNaN(toDate)) {
                 conditions.create_at = {
-                    [Op.between]: [fromDate, toDate]
+                    [Op.between]: [fromDate, toDate],
                 };
             }
         }
@@ -225,16 +246,18 @@ const searchCustomerService = async (query, page, pageSize) => {
                 {
                     model: Employee,
                     as: 'sales',
-                    attributes: ['id', 'name']
-                }
-            ]
+                    attributes: ['id', 'name'],
+                },
+            ],
         });
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            customers
-        }
+            DT: {
+                customers,
+            },
+        };
     } catch (error) {
-        console.log(error);
+        logger.logError('Customer service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -263,14 +286,15 @@ const editInfoService = async (user, data) => {
         await customer.update(data);
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            customer
+            DT: {
+                customer,
+            },
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Customer service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const changePasswordService = async (id, data) => {
     try {
@@ -286,12 +310,11 @@ const changePasswordService = async (id, data) => {
 
         const hashPassword = await bcrypt.hash(data.newPassword, saltRounds);
         await customer.update({
-            password: hashPassword
+            password: hashPassword,
         });
         return responseCodes.CHANGE_PASSWORD_SUCCESS;
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Customer service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -305,5 +328,5 @@ module.exports = {
     getCustomerByIdService,
     searchCustomerService,
     editInfoService,
-    changePasswordService
-}
+    changePasswordService,
+};

@@ -6,7 +6,8 @@ const Consignment = sequelize.models.Consignment;
 const DeliveryNote = sequelize.models.DeliveryNote;
 const Complaint = sequelize.models.Complaint;
 const History = sequelize.models.History;
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
+const logger = require('../config/logger');
 
 const createHistoryService = async (user, data) => {
     try {
@@ -38,7 +39,9 @@ const createHistoryService = async (user, data) => {
             }
         }
 
-        if (user.role !== 'customer') data.employee_id = user.id;
+        if (user.role !== 'customer') {
+            data.employee_id = user.id;
+        }
 
         const result = await History.create(data);
 
@@ -47,7 +50,7 @@ const createHistoryService = async (user, data) => {
             history: result,
         };
     } catch (error) {
-        console.log(error);
+        logger.logError('History service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -64,7 +67,7 @@ const getHistoryByOrderIdService = async (order_id) => {
             histories,
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('History service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -81,7 +84,7 @@ const getHistoryByConsignmentIdService = async (consignment_id) => {
             histories,
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('History service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -98,7 +101,7 @@ const getHistoryByDeliveryIdService = async (delivery_id) => {
             histories,
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('History service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -115,7 +118,7 @@ const getHistoryByComplaintIdService = async (complaint_id) => {
             histories,
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('History service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -129,27 +132,25 @@ const updateHistoryService = async (id, data) => {
         await history.update(data);
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            history
+            history,
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('History service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
 
 const deleteHistoryService = async (id) => {
     try {
-        const history = await History.findOne({where: { id } });
+        const history = await History.findOne({ where: { id } });
         if (!history) {
             return responseCodes.NOT_FOUND;
         }
 
         await history.destroy();
         return responseCodes.DELETE_SUCCESS;
-
     } catch (error) {
-        console.log(error);
+        logger.logError('History service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -162,4 +163,4 @@ module.exports = {
     getHistoryByComplaintIdService,
     updateHistoryService,
     deleteHistoryService,
-}
+};

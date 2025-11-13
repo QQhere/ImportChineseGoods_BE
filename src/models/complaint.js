@@ -5,111 +5,109 @@ module.exports = (sequelize) => {
         static associate(models) {
             Complaint.belongsTo(models.Order, {
                 foreignKey: 'order_id',
-                as: 'order'
+                as: 'order',
             });
 
             Complaint.belongsTo(models.Consignment, {
                 foreignKey: 'consignment_id',
-                as: 'consignment'
+                as: 'consignment',
             });
 
             Complaint.belongsTo(models.Employee, {
                 foreignKey: 'employee_id',
-                as: 'employee'
+                as: 'employee',
             });
             Complaint.belongsTo(models.Customer, {
                 foreignKey: 'customer_id',
-                as: 'customer'
+                as: 'customer',
             });
             Complaint.hasMany(models.History, {
                 foreignKey: 'complaint_id',
-                as: 'histories'
+                as: 'histories',
             });
         }
     }
 
-    Complaint.init({
-        id: {
-            type: DataTypes.INTEGER,
-            primaryKey: true,
-            autoIncrement: true,
-        },
-        order_id: {
-            type: DataTypes.STRING,
-            allowNull: true,
-            references: {
-                model: 'orders',
-                key: 'id'
-            }
-        },
-        consignment_id: {
-            type: DataTypes.STRING,
-            allowNull: true,
-            references: {
-                model: 'consignments',
-                key: 'id'
+    Complaint.init(
+        {
+            id: {
+                type: DataTypes.INTEGER,
+                primaryKey: true,
+                autoIncrement: true,
+            },
+            order_id: {
+                type: DataTypes.STRING,
+                allowNull: true,
+                references: {
+                    model: 'orders',
+                    key: 'id',
+                },
+            },
+            consignment_id: {
+                type: DataTypes.STRING,
+                allowNull: true,
+                references: {
+                    model: 'consignments',
+                    key: 'id',
+                },
+            },
+            customer_id: {
+                type: DataTypes.STRING,
+                allowNull: false,
+                references: {
+                    model: 'customers',
+                    key: 'id',
+                },
+                onDelete: 'CASCADE',
+            },
+            image_url: {
+                type: DataTypes.TEXT,
+                allowNull: true,
+            },
+            description: {
+                type: DataTypes.TEXT,
+                allowNull: true,
+            },
+            employee_id: {
+                type: DataTypes.INTEGER,
+                allowNull: true,
+                references: {
+                    model: 'employees',
+                    key: 'id',
+                },
+                onDelete: 'SET NULL',
+            },
+            type: {
+                type: DataTypes.ENUM(
+                    'incorrect_deduction',
+                    'delayed_order_processing',
+                    'poor_staff_attitude',
+                    'damaged_item',
+                    'refund_not_received',
+                    'incorrect_order_amount',
+                    'wrong_item',
+                    'missing_item'
+                ),
+                allowNull: false,
+            },
+            status: {
+                type: DataTypes.ENUM('pending', 'processing', 'completed', 'cancelled'),
+                allowNull: false,
+            },
+            note: {
+                type: DataTypes.TEXT,
+                allowNull: true,
             },
         },
-        customer_id: {
-            type: DataTypes.STRING,
-            allowNull: false,
-            references: {
-                model: 'customers',
-                key: 'id'
-            },
-            onDelete: 'CASCADE',
-        },
-        image_url: {
-            type: DataTypes.TEXT,
-            allowNull: true
-        },
-        description: {
-            type: DataTypes.TEXT,
-            allowNull: true
-        },
-        employee_id: {
-            type: DataTypes.INTEGER,
-            allowNull: true,
-            references: {
-                model: 'employees',
-                key: 'id'
-            },
-            onDelete: 'SET NULL',
-        },
-        type: {
-            type: DataTypes.ENUM(
-                'incorrect_deduction',
-                'delayed_order_processing',
-                'poor_staff_attitude',
-                'damaged_item',
-                'refund_not_received',
-                'incorrect_order_amount',
-                'wrong_item',
-                'missing_item'
-            ),
-            allowNull: false
-        },
-        status: {
-            type: DataTypes.ENUM(
-                'pending',
-                'processing',
-                'completed',
-                'cancelled'
-            ),
-            allowNull: false
-        },
-        note: {
-            type: DataTypes.TEXT,
-            allowNull: true
+        {
+            timestamps: true,
+            createdAt: 'create_at',
+            updatedAt: 'update_at',
+            tableName: 'complaints',
+            modelName: 'Complaint',
+            sequelize,
         }
-    }, {
-        timestamps: true,
-        createdAt: 'create_at',
-        updatedAt: 'update_at',
-        tableName: 'complaints',
-        modelName: 'Complaint',
-        sequelize,
-    });
+    );
 
     Complaint.afterCreate(async (complaint, options) => {
         const History = sequelize.models.History;
@@ -133,4 +131,4 @@ module.exports = (sequelize) => {
     });
 
     return Complaint;
-}
+};

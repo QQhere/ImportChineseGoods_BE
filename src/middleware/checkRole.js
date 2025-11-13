@@ -1,4 +1,3 @@
-
 const VALID_ROLES = ['customer', 'admin', 'accountant', 'sales', 'order', 'warehouse'];
 
 const checkRole = (type, roles) => {
@@ -14,12 +13,12 @@ const checkRole = (type, roles) => {
         }
 
         if (
-            (type === 'include' && !roles.includes(userRole)) || 
+            (type === 'include' && !roles.includes(userRole)) ||
             (type === 'exclude' && roles.includes(userRole))
         ) {
             return res.status(403).json({ RM: 'Bạn không có quyền thực hiện thao tác này' });
         }
-        
+
         next();
     };
 };

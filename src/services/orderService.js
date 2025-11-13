@@ -2,17 +2,18 @@ require('dotenv').config();
 
 const { QueryTypes, literal } = require('sequelize');
 const sequelize = require('../config');
-const BOL = sequelize.models.BOL
+const BOL = sequelize.models.BOL;
 const History = sequelize.models.History;
-const Order = sequelize.models.Order
+const Order = sequelize.models.Order;
 const Product = sequelize.models.Product;
-const Employee = sequelize.models.Employee
-const Warehouse = sequelize.models.Warehouse
+const Employee = sequelize.models.Employee;
+const Warehouse = sequelize.models.Warehouse;
 const Customer = sequelize.models.Customer;
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
 const { refundTransactionService } = require('./transactionService');
 const { getProductByIdService } = require('./productService');
 const { Sequelize, Op } = require('sequelize');
+const logger = require('../config/logger');
 
 const createOrderService = async (customerId, data) => {
     const transaction = await sequelize.transaction();
@@ -35,26 +36,31 @@ const createOrderService = async (customerId, data) => {
         }
 
         const shop = data.products[0]?.shop;
-        const allSameShop = data.products.every(product => product.shop === shop);
+        const allSameShop = data.products.every((product) => product.shop === shop);
         if (!allSameShop) {
             await transaction.rollback();
             return responseCodes.ORDER_DIFFERENT_SHOP;
         }
 
-        data.number_of_product = data.products && Array.isArray(data.products)
-            ? data.products.reduce((total, product) => total + product.quantity, 0)
-            : 0;
+        data.number_of_product =
+            data.products && Array.isArray(data.products)
+                ? data.products.reduce((total, product) => total + product.quantity, 0)
+                : 0;
 
-        data.commodity_money = data.products && Array.isArray(data.products)
-            ? data.products.reduce((total, product) => total + product.price * product.quantity, 0)
-            : 0;
+        data.commodity_money =
+            data.products && Array.isArray(data.products)
+                ? data.products.reduce(
+                      (total, product) => total + product.price * product.quantity,
+                      0
+                  )
+                : 0;
 
         const result = await Order.create(
             {
                 ...data,
                 id: newOrderId,
                 customer_id: customerId,
-                status: 'waiting_deposit'
+                status: 'waiting_deposit',
             },
             { transaction }
         );
@@ -75,7 +81,7 @@ const createOrderService = async (customerId, data) => {
                     {
                         order_id: result.id,
                         quantity: product.quantity,
-                        note: product.note
+                        note: product.note,
                     },
                     { where: { id: product.id }, transaction }
                 );
@@ -85,11 +91,13 @@ const createOrderService = async (customerId, data) => {
         await transaction.commit();
         return {
             ...responseCodes.CREATE_ORDER_SUCCESS,
-            order: result,
+            DT: {
+                order: result,
+            },
         };
     } catch (error) {
         await transaction.rollback();
-        console.error(error);
+        logger.logError('Order service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -103,16 +111,18 @@ const getAllOrderService = async (page, pageSize) => {
             include: [
                 { model: BOL, as: 'bol', attributes: ['bol_code'] },
                 { model: Product, as: 'products', attributes: ['image_url'], limit: 1 },
-                { model: Customer, as: 'customer', attributes: ['name', 'id'] }
-            ]
+                { model: Customer, as: 'customer', attributes: ['name', 'id'] },
+            ],
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            orders
+            DT: {
+                orders,
+            },
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('Order service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -129,16 +139,18 @@ const getOrderByCustomerIdService = async (customerId, page, pageSize) => {
             offset,
             include: [
                 { model: BOL, as: 'bol', attributes: ['bol_code'] },
-                { model: Product, as: 'products', attributes: ['image_url'], limit: 1 }
-            ]
+                { model: Product, as: 'products', attributes: ['image_url'], limit: 1 },
+            ],
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            orders,
+            DT: {
+                orders,
+            },
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('Order service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -155,18 +167,23 @@ const getOrderByIdService = async (user, id) => {
                     {
                         model: Warehouse,
                         as: 'warehouse',
-                        attributes: ['name']
+                        attributes: ['name'],
                     },
                     {
                         model: History,
                         as: 'histories',
-                        include: [
-                            { model: Employee, as: 'employee', attributes: ['name'] }
-                        ]
-
-                    }
+                        include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
+                    },
                 ],
-                attributes: { exclude: ['original_rate', 'original_weight_fee', 'actual_payment_amount', 'negotiable_money', 'contract_code'] }
+                attributes: {
+                    exclude: [
+                        'original_rate',
+                        'original_weight_fee',
+                        'actual_payment_amount',
+                        'negotiable_money',
+                        'contract_code',
+                    ],
+                },
             });
         } else {
             order = await Order.findOne({
@@ -178,16 +195,13 @@ const getOrderByIdService = async (user, id) => {
                     {
                         model: Warehouse,
                         as: 'warehouse',
-                        attributes: ['name']
+                        attributes: ['name'],
                     },
                     {
                         model: History,
                         as: 'histories',
-                        include: [
-                            { model: Employee, as: 'employee', attributes: ['name'] }
-                        ]
-
-                    }
+                        include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
+                    },
                 ],
             });
         }
@@ -197,13 +211,15 @@ const getOrderByIdService = async (user, id) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            order
+            DT: {
+                order,
+            },
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('Order service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const queryOrderService = async (user, query, page, pageSize) => {
     try {
@@ -236,7 +252,7 @@ const queryOrderService = async (user, query, page, pageSize) => {
 
             if (!isNaN(fromDate) && !isNaN(toDate)) {
                 conditions.update_at = {
-                    [Op.between]: [fromDate, toDate]
+                    [Op.between]: [fromDate, toDate],
                 };
             }
         }
@@ -248,36 +264,38 @@ const queryOrderService = async (user, query, page, pageSize) => {
                 {
                     model: BOL,
                     as: 'bol',
-                    attributes: ['bol_code']
+                    attributes: ['bol_code'],
                 },
                 {
                     model: Product,
                     as: 'products',
                     attributes: ['image_url'],
-                    limit: 1
+                    limit: 1,
                 },
                 {
                     model: Customer,
                     as: 'customer',
-                    attributes: ['name', 'id']
+                    attributes: ['name', 'id'],
                 },
                 {
                     model: History,
                     as: 'histories',
-                    include: [{ model: Employee, as: 'employee', attributes: ['name'] }]
-                }
+                    include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
+                },
             ],
             where: conditions,
             limit: pageSize,
-            offset: (page - 1) * pageSize
+            offset: (page - 1) * pageSize,
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            orders
+            DT: {
+                orders,
+            },
         };
     } catch (error) {
-        console.error(error);
+        logger.logError('Order service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -291,11 +309,12 @@ const updateOrderService = async (id, data) => {
         await order.update(data);
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            order
+            DT: {
+                order,
+            },
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Order service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -313,18 +332,15 @@ const cancelOrderService = async (user, id) => {
             await transaction.rollback();
             return responseCodes.UNPROFITABLE;
         }
-        await order.update(
-            { status: 'cancelled' },
-            { transaction, user }
-        );
+        await order.update({ status: 'cancelled' }, { transaction, user });
         if (order.amount_paid > 0) {
             const refunData = {
                 customer_id: order.customer_id,
                 value: order.amount_paid,
                 type: 'refund',
                 content: 'Hoàn tiền cho đơn hàng ' + order.id,
-                employee_id: user.id
-            }
+                employee_id: user.id,
+            };
             await refundTransactionService(refunData, transaction);
         }
 
@@ -333,11 +349,10 @@ const cancelOrderService = async (user, id) => {
             ...responseCodes.UPDATE_SUCCESS,
             order,
         };
-
     } catch (error) {
         await transaction.rollback();
-        console.error(error);
-        return responseCodes.SERVER_ERROR
+        logger.logError('Order service error', error);
+        return responseCodes.SERVER_ERROR;
     }
 };
 
@@ -356,20 +371,19 @@ const customerCancelOrderService = async (user, id) => {
                     value: order.amount_paid,
                     type: 'refund',
                     content: 'Hoàn tiền cho đơn hàng ' + order.id,
-                }
-                await refundTransactionService(refunData, transaction);
+                };
+                await refundTransactionService(refunData);
             }
         } else {
             return responseCodes.UNPROFITABLE;
         }
         await order.update({ status: 'cancelled' });
         return responseCodes.UPDATE_SUCCESS;
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Order service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const assignContractCodeService = async (user, id, contractCode) => {
     const transaction = await sequelize.transaction();
@@ -380,7 +394,10 @@ const assignContractCodeService = async (user, id, contractCode) => {
             return responseCodes.ORDER_NOT_FOUND;
         }
 
-        const orderCode = await Order.findOne({ where: { contract_code: contractCode }, transaction });
+        const orderCode = await Order.findOne({
+            where: { contract_code: contractCode },
+            transaction,
+        });
         if (orderCode && orderCode.id !== id) {
             await transaction.rollback();
             return responseCodes.CONTRACT_CODE_EXISTED;
@@ -392,7 +409,10 @@ const assignContractCodeService = async (user, id, contractCode) => {
         }
 
         if (order.status === 'deposited') {
-            await order.update({ contract_code: contractCode, status: 'ordering' }, { transaction, user });
+            await order.update(
+                { contract_code: contractCode, status: 'ordering' },
+                { transaction, user }
+            );
         } else {
             await order.update({ contract_code: contractCode }, { transaction });
         }
@@ -403,7 +423,7 @@ const assignContractCodeService = async (user, id, contractCode) => {
         };
     } catch (error) {
         await transaction.rollback();
-        console.error(error);
+        logger.logError('Order service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -431,19 +451,17 @@ const approveOrderService = async (user, id) => {
         };
     } catch (error) {
         await transaction.rollback();
-        console.error(error);
+        logger.logError('Order service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const assignBOLService = async (user, id, bolCode) => {
     const transaction = await sequelize.transaction();
     try {
         const order = await Order.findOne({
             where: { id },
-            include: [
-                { model: BOL, as: 'bol', attributes: ['bol_code'] },
-            ],
+            include: [{ model: BOL, as: 'bol', attributes: ['bol_code'] }],
             transaction,
         });
 
@@ -453,7 +471,9 @@ const assignBOLService = async (user, id, bolCode) => {
         }
 
         const bol = await BOL.findOne({ where: { bol_code: bolCode } });
-        if (bol) return responseCodes.BOL_EXISTS;
+        if (bol) {
+            return responseCodes.BOL_EXISTS;
+        }
         const statusList = ['waiting_deposit', 'deposited', 'ordering'];
         if (statusList.includes(order.status)) {
             await transaction.rollback();
@@ -464,8 +484,8 @@ const assignBOLService = async (user, id, bolCode) => {
             const bolData = {
                 order_id: id,
                 bol_code: bolCode,
-                status: 'shop_shipping'
-            }
+                status: 'shop_shipping',
+            };
             await BOL.create(bolData, { transaction });
         } else {
             await BOL.update({ bol_code: bolCode }, { where: { order_id: id }, transaction });
@@ -477,10 +497,10 @@ const assignBOLService = async (user, id, bolCode) => {
         };
     } catch (error) {
         await transaction.rollback();
-        console.error(error);
+        logger.logError('Order service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 module.exports = {
     createOrderService,
     getAllOrderService,
@@ -492,5 +512,5 @@ module.exports = {
     approveOrderService,
     assignBOLService,
     cancelOrderService,
-    customerCancelOrderService
-}
+    customerCancelOrderService,
+};

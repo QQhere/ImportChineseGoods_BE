@@ -1,14 +1,23 @@
-const { withdrawTransactionService, queryTransactionService, createTransactionService, depositTransactionService, getTransactionsByStatusService, approveTransactionService, cancelTransactionService, getAllTransactionsService, getTransactionByCustomerIdService,  } = require("../services/transactionService");
-const responseCodes = require('../untils/response_types');
+const {
+    withdrawTransactionService,
+    queryTransactionService,
+    createTransactionService,
+    depositTransactionService,
+    getTransactionsByStatusService,
+    approveTransactionService,
+    cancelTransactionService,
+    getAllTransactionsService,
+    getTransactionByCustomerIdService,
+} = require('../services/transactionService');
+const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
 
 const withdrawTransaction = async (req, res) => {
     if (req.body.value < 0) {
-        const result = responseCodes.INVALID;
-        return res.status(result.status).json(result);
+        return badRequestResponse(res, 'Giá trị không hợp lệ');
     }
     const result = await withdrawTransactionService(req.user, req.body);
-    return res.status(result.status).json(result);
-}
+    return handleServiceResponse(res, result);
+};
 
 const createTransaction = async (req, res) => {
     const { customer_id, value, type, content } = req.body;
@@ -16,60 +25,57 @@ const createTransaction = async (req, res) => {
     const valid = ['withdraw', 'deposit'];
 
     if (!customer_id || !value || !valid.includes(type) || value < 0) {
-        const result = responseCodes.INVALID;
-        return res.status(result.status).json(result);
+        return badRequestResponse(res, 'Dữ liệu không hợp lệ');
     }
 
     const result = await createTransactionService(req.user, req.body);
-    return res.status(result.status).json(result);
-}
+    return handleServiceResponse(res, result);
+};
 
 const depositTransaction = async (req, res) => {
     if (req.body.value < 0) {
-        const result = responseCodes.INVALID;
-        return res.status(result.status).json(result);
+        return badRequestResponse(res, 'Giá trị không hợp lệ');
     }
     req.body.order_id = req.params.orderId;
     const result = await depositTransactionService(req.user, req.body);
-    return res.status(result.status).json(result);
-}
+    return handleServiceResponse(res, result);
+};
 
 const getTransactionsByStatus = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const pageSize = parseInt(req.query.pageSize) || 50;
     const result = await getTransactionsByStatusService(req.params.status, page, pageSize);
-    return res.status(result.status).json(result);
+    return handleServiceResponse(res, result);
 };
 
 const approveTransaction = async (req, res) => {
     const result = await approveTransactionService(req.user, req.params.id);
-    return res.status(result.status).json(result);
-}
+    return handleServiceResponse(res, result);
+};
 
 const cancelTransaction = async (req, res) => {
     const result = await cancelTransactionService(req.user, req.params.id);
-    return res.status(result.status).json(result);
-}
+    return handleServiceResponse(res, result);
+};
 
 const getAllTransation = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const pageSize = parseInt(req.query.pageSize) || 50;
     const result = await getAllTransactionsService(page, pageSize);
-    return res.status(result.status).json(result);
-}
-
+    return handleServiceResponse(res, result);
+};
 
 const getTransactionByCustomerId = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const pageSize = parseInt(req.query.pageSize) || 50;
     const result = await getTransactionByCustomerIdService(req.params.customerId, page, pageSize);
-    return res.status(result.status).json(result);
-}
+    return handleServiceResponse(res, result);
+};
 
 const queryTransaction = async (req, res) => {
     const result = await queryTransactionService(req.user, req.query);
-    return res.status(result.status).json(result);
-}
+    return handleServiceResponse(res, result);
+};
 
 module.exports = {
     withdrawTransaction,
@@ -81,4 +87,4 @@ module.exports = {
     getAllTransation,
     getTransactionByCustomerId,
     queryTransaction,
-}
+};

@@ -8,23 +8,31 @@ const History = sequelize.models.History;
 const Employee = sequelize.models.Employee;
 const Warehouse = sequelize.models.Warehouse;
 const Customer = sequelize.models.Customer;
-const responseCodes = require('../untils/response_types');
+const responseCodes = require('../utils/responseTypes');
 const { refundTransactionService } = require('./transactionService');
 const { Sequelize, Op } = require('sequelize');
+const logger = require('../config/logger');
 
 const createConsignmentService = async (customerId, data, transaction) => {
-    const managedTransaction = transaction || await sequelize.transaction();
-    let isManagedTransaction = !transaction;
+    const managedTransaction = transaction || (await sequelize.transaction());
+    const isManagedTransaction = !transaction;
     try {
-        const lastConsignment = await Consignment.findOne({
-            order: [['id', 'DESC']],
-            attributes: ['id'],
-            limit: 1,
-        }, { transaction: managedTransaction });
+        const lastConsignment = await Consignment.findOne(
+            {
+                order: [['id', 'DESC']],
+                attributes: ['id'],
+                limit: 1,
+            },
+            { transaction: managedTransaction }
+        );
 
-
-        const bol = await BOL.findOne({ where: { bol_code: data.bol_code } }, { managedTransaction });
-        if (bol) return responseCodes.BOL_EXISTS;
+        const bol = await BOL.findOne(
+            { where: { bol_code: data.bol_code } },
+            { managedTransaction }
+        );
+        if (bol) {
+            return responseCodes.BOL_EXISTS;
+        }
 
         let newConsignmentId = 'KG0001';
         if (lastConsignment) {
@@ -32,52 +40,61 @@ const createConsignmentService = async (customerId, data, transaction) => {
             newConsignmentId = `KG${String(lastNumber + 1).padStart(4, '0')}`;
         }
 
-        const result = await Consignment.create({
-            id: newConsignmentId,
-            customer_id: customerId,
-            warehouse_id: data.warehouse_id,
-            status: data?.status || 'shop_shipping',
-            note: data?.note,
-            weight: data?.weight,
-        }, { transaction: managedTransaction });
+        const result = await Consignment.create(
+            {
+                id: newConsignmentId,
+                customer_id: customerId,
+                warehouse_id: data.warehouse_id,
+                status: data?.status || 'shop_shipping',
+                note: data?.note,
+                weight: data?.weight,
+            },
+            { transaction: managedTransaction }
+        );
 
-        await BOL.create({
-            consignment_id: result.id,
-            bol_code: data.bol_code,
-            status: data?.status || 'shop_shipping'
-        }, { transaction: managedTransaction });
+        await BOL.create(
+            {
+                consignment_id: result.id,
+                bol_code: data.bol_code,
+                status: data?.status || 'shop_shipping',
+            },
+            { transaction: managedTransaction }
+        );
 
         if (isManagedTransaction) {
             await managedTransaction.commit();
         }
         return {
             ...responseCodes.CREATE_ORDER_SUCCESS,
-            consignment: result,
+            DT: {
+                consignment: result,
+            },
         };
     } catch (error) {
         if (isManagedTransaction && managedTransaction.rollback) {
             await managedTransaction.rollback();
         }
-        console.error(error);
+        logger.logError('Consignment service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
-
 
 const getAllConsignmentService = async (page, pageSize) => {
     try {
         const consignments = await Consignment.findAndCountAll({
             order: [['update_at', 'DESC']],
             limit: pageSize,
-            offset: (page - 1) * pageSize
+            offset: (page - 1) * pageSize,
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            consignments
-        }
+            DT: {
+                consignments,
+            },
+        };
     } catch (error) {
-        console.error(error);
+        logger.logError('Consignment service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -92,45 +109,42 @@ const getConsignmentByCustomerIdService = async (customerId, page, pageSize) => 
             order: [['update_at', 'DESC']],
             limit,
             offset,
-            include: [
-                { model: BOL, as: 'bol', attributes: ['bol_code'] }
-            ]
+            include: [{ model: BOL, as: 'bol', attributes: ['bol_code'] }],
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            consignments
+            DT: {
+                consignments,
+            },
         };
     } catch (error) {
-        console.error(error.message);
+        logger.logError('Consignment service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
 
 const getConsignmentByIdService = async (user, id) => {
     try {
-        let consignment; 
+        let consignment;
         if (user.role === 'customer') {
-        consignment = await Consignment.findOne({
-            where: { id: id, customer_id: user.id },
-            include: [
-                { model: BOL, as: 'bol', attributes: ['bol_code'] },
-                {
-                    model: History,
-                    as: 'histories',
-                    include: [
-                        { model: Employee, as: 'employee', attributes: ['name'] }
-                    ]
-
-                },
-                {
-                    model: Warehouse,
-                    as: 'warehouse',
-                    attributes: ['name']
-                },
-            ]
-        });}
-        else {
+            consignment = await Consignment.findOne({
+                where: { id: id, customer_id: user.id },
+                include: [
+                    { model: BOL, as: 'bol', attributes: ['bol_code'] },
+                    {
+                        model: History,
+                        as: 'histories',
+                        include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
+                    },
+                    {
+                        model: Warehouse,
+                        as: 'warehouse',
+                        attributes: ['name'],
+                    },
+                ],
+            });
+        } else {
             consignment = await Consignment.findOne({
                 where: { id },
                 include: [
@@ -139,17 +153,14 @@ const getConsignmentByIdService = async (user, id) => {
                     {
                         model: History,
                         as: 'histories',
-                        include: [
-                            { model: Employee, as: 'employee', attributes: ['name'] }
-                        ]
-    
+                        include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
                     },
                     {
                         model: Warehouse,
                         as: 'warehouse',
-                        attributes: ['name']
+                        attributes: ['name'],
                     },
-                ]
+                ],
             });
         }
         if (!consignment) {
@@ -158,13 +169,15 @@ const getConsignmentByIdService = async (user, id) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            consignment
-        }
+            DT: {
+                consignment,
+            },
+        };
     } catch (error) {
-        console.error(error);
+        logger.logError('Consignment service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const queryConsignmentService = async (user, query, page, pageSize) => {
     try {
@@ -186,20 +199,20 @@ const queryConsignmentService = async (user, query, page, pageSize) => {
                     Sequelize.literal(`EXISTS (
                         SELECT 1 FROM bols AS bol
                         WHERE bol.consignment_id = Consignment.id AND bol.bol_code LIKE '%${query.search}%'
-                    )`)
+                    )`),
                 ];
             }
 
             if (query?.dateRange) {
-                        const fromDate = new Date(query.dateRange[0]);
-                        const toDate = new Date(query.dateRange[1]);
-            
-                        if (!isNaN(fromDate) && !isNaN(toDate)) {
-                            conditions.update_at = {
-                                [Op.between]: [fromDate, toDate]
-                            };
-                        }
-                    }
+                const fromDate = new Date(query.dateRange[0]);
+                const toDate = new Date(query.dateRange[1]);
+
+                if (!isNaN(fromDate) && !isNaN(toDate)) {
+                    conditions.update_at = {
+                        [Op.between]: [fromDate, toDate],
+                    };
+                }
+            }
         }
 
         const consignments = await Consignment.findAndCountAll({
@@ -214,20 +227,19 @@ const queryConsignmentService = async (user, query, page, pageSize) => {
                 {
                     model: History,
                     as: 'histories',
-                    include: [
-                        { model: Employee, as: 'employee', attributes: ['name'] }
-                    ]
-
+                    include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
                 },
-            ]
+            ],
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            consignments
-        }
+            DT: {
+                consignments,
+            },
+        };
     } catch (error) {
-        console.error(error);
+        logger.logError('Consignment service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -241,18 +253,19 @@ const updateConsignmentService = async (user, id, data) => {
         await consignment.update(data);
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            consignment
+            DT: {
+                consignment,
+            },
         };
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Consignment service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
 
 const cancelConsignmentService = async (user, id) => {
     try {
-        const consignment = await Consignment.findOne({ where: { id }});
+        const consignment = await Consignment.findOne({ where: { id } });
         if (!consignment) {
             return responseCodes.ORDER_NOT_FOUND;
         }
@@ -267,8 +280,8 @@ const cancelConsignmentService = async (user, id) => {
                 value: consignment.amount_paid,
                 type: 'refund',
                 content: 'Hoàn tiền cho đơn hàng ' + consignment.id,
-                employee_id: user.id
-            }
+                employee_id: user.id,
+            };
             await refundTransactionService(refunData);
         }
 
@@ -276,10 +289,9 @@ const cancelConsignmentService = async (user, id) => {
             ...responseCodes.UPDATE_SUCCESS,
             consignment,
         };
-
     } catch (error) {
-        console.error(error);
-        return responseCodes.SERVER_ERROR
+        logger.logError('Consignment service error', error);
+        return responseCodes.SERVER_ERROR;
     }
 };
 
@@ -290,27 +302,26 @@ const customerCancelConsignmentService = async (user, id) => {
             return responseCodes.ORDER_NOT_FOUND;
         }
         if (consignment.statusv === 'shop_shipping') {
-            await consignment.update({ status: 'cancelled' }, { transaction });
+            await consignment.update({ status: 'cancelled' });
             if (consignment.amount_paid > 0) {
                 const refunData = {
                     customer_id: consignment.customer_id,
                     value: consignment.amount_paid,
                     type: 'refund',
                     content: 'Hoàn tiền cho đơn hàng ' + consignment.id,
-                }
-                await refundTransactionService(refunData, transaction);
+                };
+                await refundTransactionService(refunData);
             }
         } else {
             return responseCodes.UNPROFITABLE;
         }
         await consignment.update({ status: 'cancelled' });
         return responseCodes.UPDATE_SUCCESS;
-
     } catch (error) {
-        console.log(error);
+        logger.logError('Consignment service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const deleteConsignmentService = async (id) => {
     try {
@@ -325,7 +336,7 @@ const deleteConsignmentService = async (id) => {
         await consignment.destroy();
         return responseCodes.DELETE_SUCCESS;
     } catch (error) {
-        console.error(error);
+        logger.logError('Consignment service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -339,5 +350,5 @@ module.exports = {
     updateConsignmentService,
     cancelConsignmentService,
     customerCancelConsignmentService,
-    deleteConsignmentService
-}
+    deleteConsignmentService,
+};

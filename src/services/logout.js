@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const client = require('./redisClient');
+const logger = require('../config/logger');
 
 const logout = async (req, res) => {
     const token = req.headers.authorization?.split(' ')[1];
@@ -16,7 +17,7 @@ const logout = async (req, res) => {
                 return res.status(400).json({ message: 'Token đã hết hạn' });
             }
         } catch (err) {
-            console.error(err);
+            logger.logError('Logout error', err);
             return res.status(400).json({ message: 'Token không hợp lệ' });
         }
     }

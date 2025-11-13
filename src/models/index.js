@@ -13,4 +13,4 @@ module.exports = [
     require('./transaction'),
     require('./warehouse'),
     require('./parameter'),
-  ]
+];

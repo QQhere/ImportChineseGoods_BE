@@ -6,8 +6,10 @@ const Consignment = sequelize.models.Consignment;
 const Order = sequelize.models.Order;
 const Customer = sequelize.models.Customer;
 const Employee = sequelize.models.Employee;
-const responseCodes = require('../untils/response_types');
+const AnonymousConsignment = sequelize.models.AnonymousConsignment;
+const responseCodes = require('../utils/responseTypes');
 const { Op } = require('sequelize');
+const logger = require('../config/logger');
 
 const withdrawTransactionService = async (user, data) => {
     const dbTransaction = await sequelize.transaction();
@@ -18,7 +20,9 @@ const withdrawTransactionService = async (user, data) => {
         const transactionValue = parseInt(data.value, 10);
 
         data.balance_after = parseInt(customerBalance - transactionValue, 10);
-        if (data.balance_after < 0) return responseCodes.BALANCE_NOT_ENOUGH;
+        if (data.balance_after < 0) {
+            return responseCodes.BALANCE_NOT_ENOUGH;
+        }
 
         data.customer_id = user.id;
         data.type = 'withdraw';
@@ -26,18 +30,20 @@ const withdrawTransactionService = async (user, data) => {
         data.content = `KH ${user.id} rút tiền về tài khoản ${data.bank_account}, ngân hàng ${data.bank}, chủ sở hữu ${data.bank_owner}, note: ${data.note}`;
 
         await customer.update({ balance: data.balance_after }, { dbTransaction });
-        
+
         const result = await Transaction.create(data, { dbTransaction });
 
         await dbTransaction.commit();
-        
+
         return {
             ...responseCodes.CREATE_TRANSACTION_SUCCESS,
-            transaction: result,
+            DT: {
+                transaction: result,
+            },
         };
     } catch (error) {
         await dbTransaction.rollback();
-        console.log(error);
+        logger.logError('Transaction service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -45,16 +51,21 @@ const withdrawTransactionService = async (user, data) => {
 const createTransactionService = async (user, data) => {
     const dbTransaction = await sequelize.transaction();
     try {
-        const customer = await Customer.findOne({ where: { id: data.customer_id } }, { dbTransaction });
+        const customer = await Customer.findOne(
+            { where: { id: data.customer_id } },
+            { dbTransaction }
+        );
         if (data.type === 'deposit') {
             data.balance_after = parseInt(customer.balance, 10) + parseInt(data.value, 10);
         }
 
         if (data.type === 'withdraw') {
             data.balance_after = parseInt(customer.balance, 10) - parseInt(data.value, 10);
-            if (data.balance_after < 0) return responseCodes.BALANCE_NOT_ENOUGH;
+            if (data.balance_after < 0) {
+                return responseCodes.BALANCE_NOT_ENOUGH;
+            }
         }
-        
+
         data.status = 'completed';
         data.employee_id = user.id;
 
@@ -64,11 +75,13 @@ const createTransactionService = async (user, data) => {
         await dbTransaction.commit();
         return {
             ...responseCodes.CREATE_TRANSACTION_SUCCESS,
-            transaction: result,
+            DT: {
+                transaction: result,
+            },
         };
     } catch (error) {
         await dbTransaction.rollback();
-        console.log(error);
+        logger.logError('Transaction service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -77,32 +90,45 @@ const depositTransactionService = async (user, data) => {
     const dbTransaction = await sequelize.transaction();
     try {
         const customer = await Customer.findOne({ where: { id: user.id } }, { dbTransaction });
-        const order = await Order.findOne({ where: { id: data.order_id, customer_id: user.id } }, { dbTransaction });
+        const order = await Order.findOne(
+            { where: { id: data.order_id, customer_id: user.id } },
+            { dbTransaction }
+        );
 
-        const deposit = Math.round(customer.deposit_rate / 100 * order.commodity_money * order.applicable_rate - order.amount_paid);
-        if (data.value !== deposit) return responseCodes.INVALID;
+        const deposit = Math.round(
+            (customer.deposit_rate / 100) * order.commodity_money * order.applicable_rate -
+                order.amount_paid
+        );
+        if (data.value !== deposit) {
+            return responseCodes.INVALID;
+        }
 
-        if (customer.balance < data.value) return responseCodes.BALANCE_NOT_ENOUGH;
-        else data.balance_after = parseInt(customer.balance, 10) - parseInt(data.value, 10);
+        if (customer.balance < data.value) {
+            return responseCodes.BALANCE_NOT_ENOUGH;
+        } else {
+            data.balance_after = parseInt(customer.balance, 10) - parseInt(data.value, 10);
+        }
         data.customer_id = user.id;
         data.type = 'payment';
         data.content = 'Đặt cọc đơn hàng ' + order.id;
-        
+
         data.status = 'completed';
         const amount_paid = order.amount_paid + data.value;
 
         await customer.update({ balance: data.balance_after }, { dbTransaction });
-        await order.update({ status: 'deposited', amount_paid: amount_paid}, { dbTransaction });
+        await order.update({ status: 'deposited', amount_paid: amount_paid }, { dbTransaction });
         const result = await Transaction.create(data, { dbTransaction });
 
         await dbTransaction.commit();
         return {
             ...responseCodes.CREATE_TRANSACTION_SUCCESS,
-            transaction: result,
+            DT: {
+                transaction: result,
+            },
         };
     } catch (error) {
         await dbTransaction.rollback();
-        console.log(error);
+        logger.logError('Transaction service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -119,14 +145,17 @@ const paymentTransactionService = async (data, transaction) => {
 
         return responseCodes.CREATE_TRANSACTION_SUCCESS;
     } catch (error) {
-        console.error(error);
+        logger.logError('Transaction service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
 
 const refundTransactionService = async (data, dbTransaction) => {
     try {
-        const customer = await Customer.findOne({ where: { id: data.customer_id } }, { dbTransaction });
+        const customer = await Customer.findOne(
+            { where: { id: data.customer_id } },
+            { dbTransaction }
+        );
         data.balance_after = parseInt(customer.balance, 10) + parseInt(data.value, 10); // Đảm bảo balance là số nguyên
         data.status = 'completed';
 
@@ -135,10 +164,10 @@ const refundTransactionService = async (data, dbTransaction) => {
         return responseCodes.CREATE_TRANSACTION_SUCCESS;
     } catch (error) {
         await dbTransaction.rollback();
-        console.log(error);
+        logger.logError('Transaction service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const getTransactionsByStatusService = async (status, page, pageSize) => {
     try {
@@ -153,7 +182,9 @@ const getTransactionsByStatusService = async (status, page, pageSize) => {
             limit: pageSize,
         });
 
-        if (!transactions || transactions.length === 0) return responseCodes.NOT_FOUND;
+        if (!transactions || transactions.length === 0) {
+            return responseCodes.NOT_FOUND;
+        }
 
         const formattedTransactions = transactions.map((transaction) => {
             let order = null;
@@ -184,10 +215,12 @@ const getTransactionsByStatusService = async (status, page, pageSize) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            transactions: formattedTransactions,
+            DT: {
+                transactions: formattedTransactions,
+            },
         };
     } catch (error) {
-        console.log(error);
+        logger.logError('Transaction service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -196,20 +229,27 @@ const approveTransactionService = async (user, id) => {
     const dbTransaction = await sequelize.transaction();
     try {
         const transaction = await Transaction.findOne({ where: { id } }, { dbTransaction });
-        if (!transaction) return responseCodes.NOT_FOUND;
+        if (!transaction) {
+            return responseCodes.NOT_FOUND;
+        }
 
-        if (transaction.status !== 'processing') return responseCodes.INVALID;
+        if (transaction.status !== 'processing') {
+            return responseCodes.INVALID;
+        }
 
-        await transaction.update({
-            status: 'completed',
-            employee_id: user.id
-        }, { dbTransaction });
+        await transaction.update(
+            {
+                status: 'completed',
+                employee_id: user.id,
+            },
+            { dbTransaction }
+        );
 
         await dbTransaction.commit();
         return responseCodes.UPDATE_SUCCESS;
     } catch (error) {
         await dbTransaction.rollback();
-        console.log(error);
+        logger.logError('Transaction service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -218,40 +258,56 @@ const cancelTransactionService = async (user, id) => {
     const dbTransaction = await sequelize.transaction();
     try {
         const transaction = await Transaction.findOne({ where: { id } }, { dbTransaction });
-        const customer = await Customer.findOne({ where: { id: transaction.customer_id } }, { dbTransaction });
-        if (!transaction) return responseCodes.NOT_FOUND;
+        const customer = await Customer.findOne(
+            { where: { id: transaction.customer_id } },
+            { dbTransaction }
+        );
+        if (!transaction) {
+            return responseCodes.NOT_FOUND;
+        }
 
-        if (transaction.status !== 'processing') return responseCodes.INVALID;
+        if (transaction.status !== 'processing') {
+            return responseCodes.INVALID;
+        }
 
         const employeeId = user.role === 'customer' ? null : user.id;
 
         const transactionValue = parseInt(transaction.value, 10);
         const customerBalance = parseInt(customer.balance, 10);
 
-        await transaction.update({ status: 'cancelled', employee_id: employeeId }, { dbTransaction });
+        await transaction.update(
+            { status: 'cancelled', employee_id: employeeId },
+            { dbTransaction }
+        );
 
         if (transaction.type === 'withdraw') {
-            await Transaction.create({
-                customer_id: transaction.customer_id,
-                type: 'refund',
-                value: transactionValue,  // Đảm bảo giá trị là số nguyên
-                status: 'completed',
-                content: `Yêu cầu rút tiền ${transaction.id} bị hủy`,
-                employeeId: employeeId,
-                balance_after: customerBalance + transactionValue, // Cập nhật số dư sau khi hoàn tiền
-            }, { dbTransaction });
+            await Transaction.create(
+                {
+                    customer_id: transaction.customer_id,
+                    type: 'refund',
+                    value: transactionValue, // Đảm bảo giá trị là số nguyên
+                    status: 'completed',
+                    content: `Yêu cầu rút tiền ${transaction.id} bị hủy`,
+                    employeeId: employeeId,
+                    balance_after: customerBalance + transactionValue, // Cập nhật số dư sau khi hoàn tiền
+                },
+                { dbTransaction }
+            );
 
-            await customer.update({ balance: customerBalance + transactionValue }, { dbTransaction });
+            await customer.update(
+                { balance: customerBalance + transactionValue },
+                { dbTransaction }
+            );
         }
 
         await dbTransaction.commit();
         return responseCodes.UPDATE_SUCCESS;
     } catch (error) {
         await dbTransaction.rollback();
-        console.log(error);
+        logger.logError('Transaction service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const getAllTransactionsService = async (page, pageSize) => {
     try {
@@ -263,10 +319,12 @@ const getAllTransactionsService = async (page, pageSize) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            transactions,
-        }
+            DT: {
+                transactions,
+            },
+        };
     } catch (error) {
-        console.log(error);
+        logger.logError('Transaction service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -281,13 +339,15 @@ const getTransactionByCustomerIdService = async (customerId, page, pageSize) => 
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            transactions,
-        }
+            DT: {
+                transactions,
+            },
+        };
     } catch (error) {
-        console.log(error);
-        return responseCodes
+        logger.logError('Transaction service error', error);
+        return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 const queryTransactionService = async (user, query) => {
     try {
@@ -300,13 +360,13 @@ const queryTransactionService = async (user, query) => {
 
         if (query.status && query.status.length > 0) {
             conditions.status = {
-                [Op.in]: query.status
+                [Op.in]: query.status,
             };
         }
 
         if (query.type && query.type.length > 0) {
             conditions.type = {
-                [Op.in]: query.type
+                [Op.in]: query.type,
             };
         }
 
@@ -324,7 +384,7 @@ const queryTransactionService = async (user, query) => {
 
             if (!isNaN(fromDate) && !isNaN(toDate)) {
                 conditions.create_at = {
-                    [Op.between]: [fromDate, toDate]
+                    [Op.between]: [fromDate, toDate],
                 };
             }
         }
@@ -332,16 +392,16 @@ const queryTransactionService = async (user, query) => {
         const transactions = await Transaction.findAndCountAll({
             order: [['update_at', 'DESC']],
             include: [
-                { 
-                    model: Employee, 
+                {
+                    model: Employee,
                     as: 'employee',
-                    attributes: ['id', 'username']
+                    attributes: ['id', 'username'],
                 },
                 {
                     model: Customer,
                     as: 'customer',
-                    attributes: ['id', 'name']
-                }
+                    attributes: ['id', 'name'],
+                },
             ],
             where: conditions,
             offset: (page - 1) * pageSize,
@@ -349,13 +409,15 @@ const queryTransactionService = async (user, query) => {
         });
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            transactions,
+            DT: {
+                transactions,
+            },
         };
     } catch (error) {
-        console.log(error);
+        logger.logError('Transaction service error', error);
         return responseCodes.SERVER_ERROR;
     }
-}
+};
 
 module.exports = {
     withdrawTransactionService,
