@@ -197,7 +197,9 @@ const getDeliveryNoteByIdService = async (id) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            deliveryNote,
+            DT: {
+                deliveryNote,
+            },
         };
     } catch (error) {
         logger.logError('DeliveryNote service error', error);

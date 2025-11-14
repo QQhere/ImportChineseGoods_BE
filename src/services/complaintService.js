@@ -54,7 +54,9 @@ const getAllComplaintService = async (page, pageSize) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            complaints,
+            DT: {
+                complaints,
+            },
         };
     } catch (error) {
         logger.logError('Complaint service error', error);
@@ -139,7 +141,9 @@ const getComplaintsByCustomerIdService = async (customerId, page, pageSize) => {
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
-            complaints,
+            DT: {
+                complaints,
+            },
         };
     } catch (error) {
         logger.logError('Complaint service error', error);
@@ -156,7 +160,9 @@ const updateComplaintService = async (id, user, data) => {
         await complaint.update(data, { user });
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            complaint,
+            DT: {
+                complaint,
+            },
         };
     } catch (error) {
         logger.logError('Complaint service error', error);

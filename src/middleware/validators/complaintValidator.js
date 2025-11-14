@@ -10,32 +10,41 @@ const { validate } = require('./authValidator');
  */
 const validateCreateComplaint = [
     body('order_id')
-        .notEmpty()
-        .withMessage('Order ID không được để trống')
+        .optional({ values: 'null' })
         .isString()
         .withMessage('Order ID phải là chuỗi'),
+
+    body('consignment_id')
+        .optional({ values: 'null' })
+        .isString()
+        .withMessage('Consignment ID phải là chuỗi'),
 
     body('type')
         .notEmpty()
         .withMessage('Loại khiếu nại không được để trống')
-        .isIn(['product_quality', 'shipping', 'service', 'other'])
+        .isIn([
+            'incorrect_deduction',
+            'delayed_order_processing',
+            'poor_staff_attitude',
+            'damaged_item',
+            'refund_not_received',
+            'incorrect_order_amount',
+            'wrong_item',
+            'missing_item',
+        ])
         .withMessage('Loại khiếu nại không hợp lệ'),
 
-    body('title')
+    body('description')
         .trim()
         .notEmpty()
-        .withMessage('Tiêu đề không được để trống')
-        .isLength({ min: 5, max: 200 })
-        .withMessage('Tiêu đề phải từ 5-200 ký tự'),
-
-    body('content')
-        .trim()
-        .notEmpty()
-        .withMessage('Nội dung không được để trống')
+        .withMessage('Mô tả không được để trống')
         .isLength({ min: 10, max: 2000 })
-        .withMessage('Nội dung phải từ 10-2000 ký tự'),
+        .withMessage('Mô tả phải từ 10-2000 ký tự'),
 
-    body('images').optional().isArray().withMessage('Images phải là mảng'),
+    body('image_url')
+        .optional({ values: 'null' })
+        .isString()
+        .withMessage('Image URL phải là chuỗi'),
 
     validate,
 ];
@@ -52,7 +61,7 @@ const validateUpdateComplaint = [
 
     body('status')
         .optional()
-        .isIn(['pending', 'processing', 'resolved', 'rejected'])
+        .isIn(['pending', 'processing', 'completed', 'cancelled'])
         .withMessage('Trạng thái không hợp lệ'),
 
     body('response')
