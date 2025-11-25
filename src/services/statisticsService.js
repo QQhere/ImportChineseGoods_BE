@@ -32,7 +32,12 @@ const normalQuery = async (query) => {
         }
     }
 
-    conditions.status = 'exported';
+    // Filter by status
+    if (query?.status && query.status !== 'all') {
+        conditions.status = query.status;
+    }
+    // Note: If no status specified, it will return all orders regardless of status
+    // For revenue reports, consider filtering by 'exported' status only
 
     return conditions;
 };
@@ -127,17 +132,42 @@ const getOrderService = async (query, page, pageSize) => {
             ? whereClauseConsignment.join(' AND ')
             : '1=1';
 
+        // Get total count first
+        const countResults = await sequelize.query(
+            `
+            SELECT COUNT(*) as total FROM (
+                SELECT o.id
+                FROM orders o
+                INNER JOIN customers c ON o.customer_id = c.id
+                WHERE ${whereClauseOrderStr}
+
+                UNION ALL
+
+                SELECT csg.id
+                FROM consignments csg
+                INNER JOIN customers c ON csg.customer_id = c.id
+                WHERE ${whereClauseConsignmentStr}
+            ) AS combined
+            `,
+            {
+                replacements,
+                type: sequelize.QueryTypes.SELECT,
+            }
+        );
+
+        const totalCount = countResults[0]?.total || 0;
+
         const mergedResults = await sequelize.query(
             `
-            SELECT combined.*, customers.name 
+            SELECT combined.*, customers.name
             FROM (
                 SELECT o.id, o.update_at, o.customer_id, o.applicable_rate, o.original_rate, o.status, o.commodity_money, o.total_amount, o.create_at, o.shipping_fee, o.weight, o.original_weight_fee, o.actual_payment_amount
                 FROM orders o
                 INNER JOIN customers c ON o.customer_id = c.id
                 WHERE ${whereClauseOrderStr}
-                
+
                 UNION ALL
-                
+
                 SELECT csg.id, csg.update_at, csg.customer_id, NULL AS applicable_rate, NULL AS original_rate, csg.status, NULL AS commodity_money, csg.total_amount, csg.create_at, csg.shipping_fee, csg.weight, csg.original_weight_fee, NULL AS actual_payment_amount
                 FROM consignments csg
                 INNER JOIN customers c ON csg.customer_id = c.id
@@ -161,7 +191,7 @@ const getOrderService = async (query, page, pageSize) => {
             ...responseCodes.GET_DATA_SUCCESS,
             DT: {
                 data: mergedResults,
-                count: mergedResults.length,
+                count: totalCount,
             },
         };
     } catch (error) {

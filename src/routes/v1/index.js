@@ -33,6 +33,10 @@ const defaultRoutes = [
         route: require('./warehouse.js'),
     },
     {
+        path: '/warehouse-tracking',
+        route: require('./warehouseTracking.js'),
+    },
+    {
         path: '/history',
         route: require('./history.js'),
     },

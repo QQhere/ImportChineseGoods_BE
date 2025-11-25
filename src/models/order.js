@@ -13,10 +13,23 @@ module.exports = (sequelize) => {
                 foreignKey: 'customer_id',
                 as: 'customer',
             });
+
+            // Warehouse associations for multi-warehouse system
             Order.belongsTo(models.Warehouse, {
-                foreignKey: 'warehouse_id',
-                as: 'warehouse',
+                foreignKey: 'source_warehouse_id',
+                as: 'sourceWarehouse',
             });
+
+            Order.belongsTo(models.Warehouse, {
+                foreignKey: 'destination_warehouse_id',
+                as: 'destinationWarehouse',
+            });
+
+            Order.belongsTo(models.Warehouse, {
+                foreignKey: 'current_warehouse_id',
+                as: 'currentWarehouse',
+            });
+
             Order.belongsTo(models.DeliveryNote, {
                 foreignKey: 'delivery_id',
                 as: 'delivery',
@@ -36,6 +49,12 @@ module.exports = (sequelize) => {
             Order.hasOne(models.BOL, {
                 foreignKey: 'order_id',
                 as: 'bol',
+            });
+
+            // OrderWarehouseTracking association
+            Order.hasMany(models.OrderWarehouseTracking, {
+                foreignKey: 'order_id',
+                as: 'warehouseTrackings',
             });
         }
     }
@@ -61,13 +80,18 @@ module.exports = (sequelize) => {
                     'ordering',
                     'ordered',
                     'shop_shipping',
-                    'china_warehouse_received',
-                    'vietnam_warehouse_received',
+                    'source_warehouse_received',       // NEW - Kho nguồn đã nhận (thay china_warehouse_received)
+                    'in_transit',                      // NEW - Đang trung chuyển qua kho trung gian
+                    'destination_warehouse_received',  // NEW - Kho đích đã nhận (thay vietnam_warehouse_received)
                     'waiting_export',
                     'exported',
-                    'cancelled'
+                    'cancelled',
+                    // Legacy statuses - keep for backward compatibility during migration
+                    'china_warehouse_received',        // DEPRECATED - use source_warehouse_received
+                    'vietnam_warehouse_received'       // DEPRECATED - use destination_warehouse_received
                 ),
                 allowNull: false,
+                comment: 'Trạng thái đơn hàng (đã cập nhật với 3 trạng thái mới)',
             },
             commodity_money: {
                 type: DataTypes.DECIMAL(10, 2),
@@ -166,7 +190,9 @@ module.exports = (sequelize) => {
                 type: DataTypes.TEXT,
                 allowNull: true,
             },
-            warehouse_id: {
+
+            // Warehouse fields for multi-warehouse system
+            source_warehouse_id: {
                 type: DataTypes.INTEGER,
                 allowNull: true,
                 references: {
@@ -174,7 +200,31 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'SET NULL',
+                comment: 'Kho nguồn (Trung Quốc) - nhân viên chọn',
             },
+
+            destination_warehouse_id: {
+                type: DataTypes.INTEGER,
+                allowNull: true,
+                references: {
+                    model: 'warehouses',
+                    key: 'id',
+                },
+                onDelete: 'SET NULL',
+                comment: 'Kho đích (Việt Nam) - khách hàng chọn',
+            },
+
+            current_warehouse_id: {
+                type: DataTypes.INTEGER,
+                allowNull: true,
+                references: {
+                    model: 'warehouses',
+                    key: 'id',
+                },
+                onDelete: 'SET NULL',
+                comment: 'Kho hiện tại đang lưu đơn hàng',
+            },
+
             delivery_id: {
                 type: DataTypes.INTEGER,
                 allowNull: true,

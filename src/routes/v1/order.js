@@ -11,6 +11,8 @@ const {
     assignContractCode,
     assignBOL,
     approveOrder,
+    updateOrderDestinationWarehouse,
+    updateOrderSourceWarehouse,
 } = require('../../controllers/orderController');
 const checkRole = require('../../middleware/checkRole');
 const {
@@ -43,6 +45,21 @@ router.patch(
     assignBOL
 );
 router.patch('/approve/:id', checkRole('exclude', ['customer', 'warehouse']), approveOrder);
+
+// Khách hàng cập nhật kho đích (chỉ khi status chưa ordered)
+router.patch(
+    '/:id/destination-warehouse',
+    checkRole('include', ['customer']),
+    updateOrderDestinationWarehouse
+);
+
+// Nhân viên cập nhật kho nguồn (chỉ khi status chưa ordered)
+router.patch(
+    '/:id/source-warehouse',
+    checkRole('exclude', ['customer', 'warehouse']),
+    updateOrderSourceWarehouse
+);
+
 router.patch(
     '/:id',
     checkRole('exclude', ['customer', 'warehouse']),

@@ -32,6 +32,12 @@ module.exports = (sequelize) => {
                 foreignKey: 'anonymous_id',
                 as: 'anonymous',
             });
+
+            // Warehouse association for multi-warehouse system
+            History.belongsTo(models.Warehouse, {
+                foreignKey: 'warehouse_id',
+                as: 'warehouse',
+            });
         }
     }
 
@@ -103,8 +109,9 @@ module.exports = (sequelize) => {
                     'ordering',
                     'ordered',
                     'shop_shipping',
-                    'china_warehouse_received',
-                    'vietnam_warehouse_received',
+                    'source_warehouse_received',       // NEW
+                    'in_transit',                      // NEW
+                    'destination_warehouse_received',  // NEW
                     'waiting_export',
                     'exported',
 
@@ -112,9 +119,38 @@ module.exports = (sequelize) => {
                     'processing',
                     'completed',
 
-                    'cancelled'
+                    'cancelled',
+
+                    // Legacy statuses - keep for backward compatibility
+                    'china_warehouse_received',        // DEPRECATED
+                    'vietnam_warehouse_received'       // DEPRECATED
                 ),
                 allowNull: false,
+            },
+            warehouse_id: {
+                type: DataTypes.INTEGER,
+                references: {
+                    model: 'warehouses',
+                    key: 'id',
+                },
+                allowNull: true,
+                onDelete: 'SET NULL',
+                comment: 'Kho liên quan đến hành động này (nếu có)',
+            },
+            action_type: {
+                type: DataTypes.ENUM(
+                    'status_change',      // Thay đổi trạng thái thông thường
+                    'warehouse_transfer', // Chuyển kho
+                    'warehouse_received', // Kho nhận hàng
+                    'warehouse_shipped'   // Kho xuất hàng
+                ),
+                allowNull: true,
+                comment: 'Loại hành động (dành cho multi-warehouse system)',
+            },
+            note: {
+                type: DataTypes.TEXT,
+                allowNull: true,
+                comment: 'Ghi chú thêm về lịch sử',
             },
         },
         {

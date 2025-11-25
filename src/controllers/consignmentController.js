@@ -12,8 +12,9 @@ const {
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
 
 const createConsignment = async (req, res) => {
-    if (!req.body.warehouse_id || !req.body.bol_code) {
-        return badRequestResponse(res, 'Thiếu thông tin bắt buộc: warehouse_id và bol_code');
+    // destination_warehouse_id là optional - sẽ lấy từ default_warehouse_id của customer nếu không có
+    if (!req.body.bol_code) {
+        return badRequestResponse(res, 'Thiếu thông tin bắt buộc: bol_code');
     }
 
     const result = await createConsignmentService(req.user.id, req.body);

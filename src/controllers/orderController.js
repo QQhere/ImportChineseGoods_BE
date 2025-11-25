@@ -10,14 +10,17 @@ const {
     getOrderByIdService,
     queryOrderService,
     updateOrderService,
+    updateOrderDestinationWarehouseService,
+    updateOrderSourceWarehouseService,
 } = require('../services/orderService');
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
 
 const createOrder = async (req, res) => {
-    if (!req.body.products || req.body.products.length === 0 || !req.body.warehouse_id) {
-        return badRequestResponse(res, 'Thiếu thông tin bắt buộc: products và warehouse_id');
+    if (!req.body.products || req.body.products.length === 0) {
+        return badRequestResponse(res, 'Thiếu thông tin bắt buộc: products');
     }
 
+    // destination_warehouse_id là optional, nếu không có sẽ lấy từ default_warehouse_id của customer
     const result = await createOrderService(req.user.id, req.body);
     return handleServiceResponse(res, result);
 };
@@ -94,6 +97,28 @@ const approveOrder = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
+// Khách hàng cập nhật kho đích
+const updateOrderDestinationWarehouse = async (req, res) => {
+    const { warehouse_id } = req.body;
+    if (!warehouse_id) {
+        return badRequestResponse(res, 'Thiếu thông tin bắt buộc: warehouse_id');
+    }
+
+    const result = await updateOrderDestinationWarehouseService(req.user, req.params.id, warehouse_id);
+    return handleServiceResponse(res, result);
+};
+
+// Nhân viên cập nhật kho nguồn
+const updateOrderSourceWarehouse = async (req, res) => {
+    const { warehouse_id } = req.body;
+    if (!warehouse_id) {
+        return badRequestResponse(res, 'Thiếu thông tin bắt buộc: warehouse_id');
+    }
+
+    const result = await updateOrderSourceWarehouseService(req.user, req.params.id, warehouse_id);
+    return handleServiceResponse(res, result);
+};
+
 module.exports = {
     createOrder,
     getAllOrder,
@@ -106,4 +131,6 @@ module.exports = {
     assignContractCode,
     assignBOL,
     approveOrder,
+    updateOrderDestinationWarehouse,
+    updateOrderSourceWarehouse,
 };

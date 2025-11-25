@@ -9,11 +9,11 @@ const { validate } = require('./authValidator');
  * Create Order Validation
  */
 const validateCreateOrder = [
-    body('warehouse_id')
-        .notEmpty()
-        .withMessage('Warehouse ID không được để trống')
+    // destination_warehouse_id is optional - will fallback to customer's default_warehouse_id
+    body('destination_warehouse_id')
+        .optional()
         .isInt({ min: 1 })
-        .withMessage('Warehouse ID phải là số nguyên dương'),
+        .withMessage('Destination Warehouse ID phải là số nguyên dương'),
 
     body('commodity_money').optional().isFloat({ min: 0 }).withMessage('Tiền hàng phải >= 0'),
 

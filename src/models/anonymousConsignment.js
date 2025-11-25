@@ -24,8 +24,16 @@ module.exports = (sequelize) => {
                 autoIncrement: true,
             },
             status: {
-                type: DataTypes.ENUM('china_warehouse_received', 'vietnam_warehouse_received'),
+                type: DataTypes.ENUM(
+                    'source_warehouse_received',       // NEW - Kho nguồn đã nhận (thay china_warehouse_received)
+                    'in_transit',                      // NEW - Đang trung chuyển qua kho trung gian
+                    'destination_warehouse_received',  // NEW - Kho đích đã nhận (thay vietnam_warehouse_received)
+                    // Legacy statuses - keep for backward compatibility during migration
+                    'china_warehouse_received',        // DEPRECATED - use source_warehouse_received
+                    'vietnam_warehouse_received'       // DEPRECATED - use destination_warehouse_received
+                ),
                 allowNull: false,
+                comment: 'Trạng thái lô hàng ẩn danh (đã cập nhật với 3 trạng thái mới)',
             },
             weight: {
                 type: DataTypes.DECIMAL(10, 2),

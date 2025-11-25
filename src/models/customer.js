@@ -7,6 +7,13 @@ module.exports = (sequelize) => {
                 foreignKey: 'sales_id',
                 as: 'sales',
             });
+
+            // Default warehouse association for multi-warehouse system
+            Customer.belongsTo(models.Warehouse, {
+                foreignKey: 'default_warehouse_id',
+                as: 'defaultWarehouse',
+            });
+
             Customer.hasMany(models.Transaction, {
                 foreignKey: 'customer_id',
                 as: 'transactions',
@@ -104,6 +111,16 @@ module.exports = (sequelize) => {
             avatar: {
                 type: DataTypes.STRING,
                 allowNull: true,
+            },
+            default_warehouse_id: {
+                type: DataTypes.INTEGER,
+                allowNull: true,
+                references: {
+                    model: 'warehouses',
+                    key: 'id',
+                },
+                onDelete: 'SET NULL',
+                comment: 'Kho đích mặc định của khách hàng (Việt Nam)',
             },
         },
         {

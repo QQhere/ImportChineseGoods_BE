@@ -50,10 +50,55 @@ const createOrderService = async (customerId, data) => {
         data.commodity_money =
             data.products && Array.isArray(data.products)
                 ? data.products.reduce(
-                      (total, product) => total + product.price * product.quantity,
-                      0
-                  )
+                    (total, product) => total + product.price * product.quantity,
+                    0
+                )
                 : 0;
+
+        // Xử lý destination_warehouse_id
+        let destinationWarehouseId = data.destination_warehouse_id;
+
+        // Nếu không truyền destination_warehouse_id, lấy từ default_warehouse_id của customer
+        if (!destinationWarehouseId) {
+            const customer = await Customer.findOne({
+                where: { id: customerId },
+                attributes: ['default_warehouse_id'],
+                transaction,
+            });
+            destinationWarehouseId = customer?.default_warehouse_id || null;
+        }
+
+        // Validate destination_warehouse_id nếu có
+        if (destinationWarehouseId) {
+            const warehouse = await Warehouse.findOne({
+                where: { id: destinationWarehouseId },
+                transaction,
+            });
+            if (!warehouse) {
+                await transaction.rollback();
+                return {
+                    EC: 1,
+                    EM: 'Kho đích không tồn tại',
+                    status: 400,
+                };
+            }
+            if (!warehouse.is_active) {
+                await transaction.rollback();
+                return {
+                    EC: 1,
+                    EM: `Kho "${warehouse.name}" hiện không hoạt động`,
+                    status: 400,
+                };
+            }
+            if (warehouse.type !== 'destination') {
+                await transaction.rollback();
+                return {
+                    EC: 1,
+                    EM: `Kho "${warehouse.name}" không phải là kho đích (destination)`,
+                    status: 400,
+                };
+            }
+        }
 
         const result = await Order.create(
             {
@@ -61,6 +106,7 @@ const createOrderService = async (customerId, data) => {
                 id: newOrderId,
                 customer_id: customerId,
                 status: 'waiting_deposit',
+                destination_warehouse_id: destinationWarehouseId,
             },
             { transaction }
         );
@@ -89,10 +135,23 @@ const createOrderService = async (customerId, data) => {
         }
 
         await transaction.commit();
+
+        // Lấy thông tin order kèm warehouse để trả về
+        const orderWithWarehouse = await Order.findOne({
+            where: { id: newOrderId },
+            include: [
+                {
+                    model: Warehouse,
+                    as: 'destinationWarehouse',
+                    attributes: ['id', 'name', 'code', 'address'],
+                },
+            ],
+        });
+
         return {
             ...responseCodes.CREATE_ORDER_SUCCESS,
             DT: {
-                order: result,
+                order: orderWithWarehouse,
             },
         };
     } catch (error) {
@@ -132,6 +191,7 @@ const getOrderByCustomerIdService = async (customerId, page, pageSize) => {
         const offset = (page - 1) * pageSize;
         const limit = pageSize;
 
+        console.log('Customer ID in service:', customerId);
         const orders = await Order.findAndCountAll({
             where: { customer_id: customerId },
             order: [['update_at', 'DESC']],
@@ -166,8 +226,18 @@ const getOrderByIdService = async (user, id) => {
                     { model: BOL, as: 'bol' },
                     {
                         model: Warehouse,
-                        as: 'warehouse',
-                        attributes: ['name'],
+                        as: 'sourceWarehouse',
+                        attributes: ['id', 'name', 'code', 'address', 'region'],
+                    },
+                    {
+                        model: Warehouse,
+                        as: 'destinationWarehouse',
+                        attributes: ['id', 'name', 'code', 'address', 'region'],
+                    },
+                    {
+                        model: Warehouse,
+                        as: 'currentWarehouse',
+                        attributes: ['id', 'name', 'code', 'address', 'region'],
                     },
                     {
                         model: History,
@@ -194,8 +264,18 @@ const getOrderByIdService = async (user, id) => {
                     { model: Customer, as: 'customer', attributes: ['name', 'id'] },
                     {
                         model: Warehouse,
-                        as: 'warehouse',
-                        attributes: ['name'],
+                        as: 'sourceWarehouse',
+                        attributes: ['id', 'name', 'code', 'address', 'region'],
+                    },
+                    {
+                        model: Warehouse,
+                        as: 'destinationWarehouse',
+                        attributes: ['id', 'name', 'code', 'address', 'region'],
+                    },
+                    {
+                        model: Warehouse,
+                        as: 'currentWarehouse',
+                        attributes: ['id', 'name', 'code', 'address', 'region'],
                     },
                     {
                         model: History,
@@ -501,6 +581,150 @@ const assignBOLService = async (user, id, bolCode) => {
         return responseCodes.SERVER_ERROR;
     }
 };
+
+/**
+ * Cập nhật kho đích cho đơn hàng (khách hàng có thể thay đổi trước khi ordered)
+ */
+const updateOrderDestinationWarehouseService = async (user, orderId, warehouseId) => {
+    try {
+        const order = await Order.findOne({
+            where: { id: orderId, customer_id: user.id },
+        });
+        if (!order) {
+            return responseCodes.ORDER_NOT_FOUND;
+        }
+
+        // Chỉ cho phép thay đổi kho khi status trong danh sách cho phép
+        const allowedStatuses = ['waiting_deposit', 'deposited', 'ordering'];
+        if (!allowedStatuses.includes(order.status)) {
+            return {
+                EC: 1,
+                EM: 'Không thể thay đổi kho đích khi đơn hàng đã được xác nhận đặt hàng',
+                status: 400,
+            };
+        }
+
+        // Validate warehouse
+        const warehouse = await Warehouse.findOne({ where: { id: warehouseId } });
+        if (!warehouse) {
+            return {
+                EC: 1,
+                EM: 'Kho đích không tồn tại',
+                status: 400,
+            };
+        }
+        if (!warehouse.is_active) {
+            return {
+                EC: 1,
+                EM: `Kho "${warehouse.name}" hiện không hoạt động`,
+                status: 400,
+            };
+        }
+        if (warehouse.type !== 'destination') {
+            return {
+                EC: 1,
+                EM: `Kho "${warehouse.name}" không phải là kho đích`,
+                status: 400,
+            };
+        }
+
+        await order.update({ destination_warehouse_id: warehouseId });
+
+        return {
+            ...responseCodes.UPDATE_SUCCESS,
+            DT: {
+                order: await Order.findOne({
+                    where: { id: orderId },
+                    include: [
+                        {
+                            model: Warehouse,
+                            as: 'destinationWarehouse',
+                            attributes: ['id', 'name', 'code', 'address'],
+                        },
+                    ],
+                }),
+            },
+        };
+    } catch (error) {
+        logger.logError('Order service error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+/**
+ * Cập nhật kho nguồn cho đơn hàng (nhân viên chọn khi xác nhận đặt hàng)
+ */
+const updateOrderSourceWarehouseService = async (user, orderId, warehouseId) => {
+    try {
+        const order = await Order.findOne({
+            where: { id: orderId },
+        });
+        if (!order) {
+            return responseCodes.ORDER_NOT_FOUND;
+        }
+
+        // Chỉ cho phép thay đổi kho nguồn khi status trong danh sách cho phép
+        const allowedStatuses = ['waiting_deposit', 'deposited', 'ordering'];
+        if (!allowedStatuses.includes(order.status)) {
+            return {
+                EC: 1,
+                EM: 'Không thể thay đổi kho nguồn khi đơn hàng đã được xác nhận đặt hàng',
+                status: 400,
+            };
+        }
+
+        // Validate warehouse
+        const warehouse = await Warehouse.findOne({ where: { id: warehouseId } });
+        if (!warehouse) {
+            return {
+                EC: 1,
+                EM: 'Kho nguồn không tồn tại',
+                status: 400,
+            };
+        }
+        if (!warehouse.is_active) {
+            return {
+                EC: 1,
+                EM: `Kho "${warehouse.name}" hiện không hoạt động`,
+                status: 400,
+            };
+        }
+        if (warehouse.type !== 'source') {
+            return {
+                EC: 1,
+                EM: `Kho "${warehouse.name}" không phải là kho nguồn`,
+                status: 400,
+            };
+        }
+
+        await order.update({ source_warehouse_id: warehouseId }, { user });
+
+        return {
+            ...responseCodes.UPDATE_SUCCESS,
+            DT: {
+                order: await Order.findOne({
+                    where: { id: orderId },
+                    include: [
+                        {
+                            model: Warehouse,
+                            as: 'sourceWarehouse',
+                            attributes: ['id', 'name', 'code', 'address'],
+                        },
+                        {
+                            model: Warehouse,
+                            as: 'destinationWarehouse',
+                            attributes: ['id', 'name', 'code', 'address'],
+                        },
+                    ],
+                }),
+            },
+        };
+    } catch (error) {
+        logger.logError('Order service error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
 module.exports = {
     createOrderService,
     getAllOrderService,
@@ -508,6 +732,8 @@ module.exports = {
     getOrderByIdService,
     queryOrderService,
     updateOrderService,
+    updateOrderDestinationWarehouseService,
+    updateOrderSourceWarehouseService,
     assignContractCodeService,
     approveOrderService,
     assignBOLService,

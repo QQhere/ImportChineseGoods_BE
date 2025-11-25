@@ -214,17 +214,6 @@ const searchEmployeeService = async (query, page, pageSize) => {
             ];
         }
 
-        if (query?.dateRange) {
-            const fromDate = new Date(query.dateRange[0]);
-            const toDate = new Date(query.dateRange[1]);
-
-            if (!isNaN(fromDate) && !isNaN(toDate)) {
-                conditions.create_at = {
-                    [Op.between]: [fromDate, toDate],
-                };
-            }
-        }
-
         const employees = await Employee.findAndCountAll({
             offset: (page - 1) * pageSize,
             limit: pageSize,

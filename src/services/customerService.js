@@ -225,16 +225,6 @@ const searchCustomerService = async (query, page, pageSize) => {
             ];
         }
 
-        if (query?.dateRange) {
-            const fromDate = new Date(query.dateRange[0]);
-            const toDate = new Date(query.dateRange[1]);
-
-            if (!isNaN(fromDate) && !isNaN(toDate)) {
-                conditions.create_at = {
-                    [Op.between]: [fromDate, toDate],
-                };
-            }
-        }
         const customers = await Customer.findAndCountAll({
             order: [['create_at', 'DESC']],
             distinct: true,

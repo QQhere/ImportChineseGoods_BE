@@ -40,11 +40,56 @@ const createConsignmentService = async (customerId, data, transaction) => {
             newConsignmentId = `KG${String(lastNumber + 1).padStart(4, '0')}`;
         }
 
+        // Xử lý destination_warehouse_id
+        let destinationWarehouseId = data.destination_warehouse_id;
+
+        // Nếu không có destination_warehouse_id, lấy từ default_warehouse_id của customer
+        if (!destinationWarehouseId) {
+            const customer = await Customer.findOne({
+                where: { id: customerId },
+                attributes: ['default_warehouse_id'],
+                transaction: managedTransaction,
+            });
+            destinationWarehouseId = customer?.default_warehouse_id || null;
+        }
+
+        // Validate destination_warehouse_id nếu có
+        if (destinationWarehouseId) {
+            const warehouse = await Warehouse.findOne({
+                where: { id: destinationWarehouseId },
+                transaction: managedTransaction,
+            });
+            if (!warehouse) {
+                if (isManagedTransaction) await managedTransaction.rollback();
+                return {
+                    EC: 1,
+                    EM: 'Kho đích không tồn tại',
+                    status: 400,
+                };
+            }
+            if (!warehouse.is_active) {
+                if (isManagedTransaction) await managedTransaction.rollback();
+                return {
+                    EC: 1,
+                    EM: `Kho "${warehouse.name}" hiện không hoạt động`,
+                    status: 400,
+                };
+            }
+            if (warehouse.type !== 'destination') {
+                if (isManagedTransaction) await managedTransaction.rollback();
+                return {
+                    EC: 1,
+                    EM: `Kho "${warehouse.name}" không phải là kho đích (destination)`,
+                    status: 400,
+                };
+            }
+        }
+
         const result = await Consignment.create(
             {
                 id: newConsignmentId,
                 customer_id: customerId,
-                warehouse_id: data.warehouse_id,
+                destination_warehouse_id: destinationWarehouseId,
                 status: data?.status || 'shop_shipping',
                 note: data?.note,
                 weight: data?.weight,
@@ -64,10 +109,23 @@ const createConsignmentService = async (customerId, data, transaction) => {
         if (isManagedTransaction) {
             await managedTransaction.commit();
         }
+
+        // Lấy thông tin consignment kèm warehouse để trả về
+        const consignmentWithWarehouse = await Consignment.findOne({
+            where: { id: newConsignmentId },
+            include: [
+                {
+                    model: Warehouse,
+                    as: 'destinationWarehouse',
+                    attributes: ['id', 'name', 'code', 'address'],
+                },
+            ],
+        });
+
         return {
             ...responseCodes.CREATE_ORDER_SUCCESS,
             DT: {
-                consignment: result,
+                consignment: consignmentWithWarehouse || result,
             },
         };
     } catch (error) {
@@ -85,7 +143,7 @@ const getAllConsignmentService = async (page, pageSize) => {
             order: [['update_at', 'DESC']],
             limit: pageSize,
             offset: (page - 1) * pageSize,
-        });
+                    });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
@@ -110,7 +168,7 @@ const getConsignmentByCustomerIdService = async (customerId, page, pageSize) => 
             limit,
             offset,
             include: [{ model: BOL, as: 'bol', attributes: ['bol_code'] }],
-        });
+                    });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
@@ -127,6 +185,25 @@ const getConsignmentByCustomerIdService = async (customerId, page, pageSize) => 
 const getConsignmentByIdService = async (user, id) => {
     try {
         let consignment;
+        // Warehouse includes cho cả customer và employee/admin
+        const warehouseIncludes = [
+            {
+                model: Warehouse,
+                as: 'sourceWarehouse',
+                attributes: ['id', 'name', 'code', 'address', 'region'],
+            },
+            {
+                model: Warehouse,
+                as: 'destinationWarehouse',
+                attributes: ['id', 'name', 'code', 'address', 'region'],
+            },
+            {
+                model: Warehouse,
+                as: 'currentWarehouse',
+                attributes: ['id', 'name', 'code', 'address', 'region'],
+            },
+        ];
+
         if (user.role === 'customer') {
             consignment = await Consignment.findOne({
                 where: { id: id, customer_id: user.id },
@@ -137,11 +214,7 @@ const getConsignmentByIdService = async (user, id) => {
                         as: 'histories',
                         include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
                     },
-                    {
-                        model: Warehouse,
-                        as: 'warehouse',
-                        attributes: ['name'],
-                    },
+                    ...warehouseIncludes,
                 ],
             });
         } else {
@@ -155,11 +228,7 @@ const getConsignmentByIdService = async (user, id) => {
                         as: 'histories',
                         include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
                     },
-                    {
-                        model: Warehouse,
-                        as: 'warehouse',
-                        attributes: ['name'],
-                    },
+                    ...warehouseIncludes,
                 ],
             });
         }
@@ -230,7 +299,7 @@ const queryConsignmentService = async (user, query, page, pageSize) => {
                     include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
                 },
             ],
-        });
+                    });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
