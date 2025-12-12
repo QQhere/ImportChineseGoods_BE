@@ -8,6 +8,8 @@ const {
     getConsignmentByIdService,
     queryConsignmentService,
     updateConsignmentService,
+    confirmConsignmentPaymentService,
+    getConsignmentPaymentHistoryService,
 } = require('../services/consignmentService');
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
 
@@ -76,6 +78,37 @@ const deleteConsignment = async (req, res) => {
     const result = await deleteConsignmentService(req.params.id);
     return handleServiceResponse(res, result);
 };
+
+/**
+ * Xác nhận thanh toán đơn ký gửi
+ * POST /api/v1/consignment/:id/confirm-payment
+ */
+const confirmConsignmentPayment = async (req, res) => {
+    const { amount, payment_method, record_date, content, notes } = req.body;
+
+    if (!amount || amount <= 0) {
+        return badRequestResponse(res, 'Số tiền thanh toán không hợp lệ');
+    }
+
+    const result = await confirmConsignmentPaymentService(req.user, req.params.id, {
+        amount,
+        payment_method,
+        record_date,
+        content,
+        notes,
+    });
+    return handleServiceResponse(res, result);
+};
+
+/**
+ * Lấy lịch sử thanh toán đơn ký gửi
+ * GET /api/v1/consignment/:id/payment-history
+ */
+const getConsignmentPaymentHistory = async (req, res) => {
+    const result = await getConsignmentPaymentHistoryService(req.params.id);
+    return handleServiceResponse(res, result);
+};
+
 module.exports = {
     createConsignment,
     getAllConsignment,
@@ -86,4 +119,6 @@ module.exports = {
     cancelConsignment,
     customerCancelConsignment,
     deleteConsignment,
+    confirmConsignmentPayment,
+    getConsignmentPaymentHistory,
 };

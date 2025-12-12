@@ -1,4 +1,5 @@
 const { Model, DataTypes } = require('sequelize');
+const { WAREHOUSE_TRACKING_ACTION_VALUES } = require('../constants/enums');
 
 module.exports = (sequelize) => {
     class OrderWarehouseTracking extends Model {
@@ -51,7 +52,7 @@ module.exports = (sequelize) => {
                 comment: 'ID kho',
             },
             action: {
-                type: DataTypes.ENUM('received', 'shipped', 'transferred'),
+                type: DataTypes.ENUM(...WAREHOUSE_TRACKING_ACTION_VALUES),
                 allowNull: false,
                 comment: 'Hành động: received (nhận hàng), shipped (xuất hàng), transferred (chuyển kho)',
             },

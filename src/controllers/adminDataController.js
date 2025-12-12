@@ -3,6 +3,7 @@ const {
     getAllCustomerService,
     getCustomerService,
     getOrderByCustomerService,
+    getChartDataService,
 } = require('../services/adminDataService');
 const { handleServiceResponse } = require('../utils/responseWrapper');
 
@@ -26,9 +27,16 @@ const getOrderByCustomer = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
+const getChartData = async (req, res) => {
+    const days = parseInt(req.query.days) || 30;
+    const result = await getChartDataService(days);
+    return handleServiceResponse(res, result);
+};
+
 module.exports = {
     getOverviewData,
     getAllCustomerData,
     getCustomer,
     getOrderByCustomer,
+    getChartData,
 };

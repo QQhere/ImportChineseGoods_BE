@@ -7,6 +7,10 @@ const {
     updateComplaint,
     deleteComplaint,
     confirmProcess,
+    getComplaintsByOrderId,
+    getComplaintsByConsignmentId,
+    getComplaintById,
+    completeComplaint,
 } = require('../../controllers/complaintController');
 const checkRole = require('../../middleware/checkRole');
 const {
@@ -37,6 +41,7 @@ router.get(
     getComplaintsByCustomerId
 );
 router.patch('/confirm/:id', checkRole('exclude', ['customer', 'warehouse']), confirmProcess);
+router.patch('/complete/:id', checkRole('exclude', ['customer', 'warehouse']), completeComplaint);
 router.patch(
     '/:id',
     checkRole('exclude', ['customer', 'warehouse']),
@@ -44,5 +49,12 @@ router.patch(
     updateComplaint
 );
 router.patch('/cancel/:id', checkRole('exclude', ['warehouse']), deleteComplaint);
+
+// Lấy khiếu nại theo order/consignment
+router.get('/order/:orderId', checkRole('exclude', ['warehouse']), getComplaintsByOrderId);
+router.get('/consignment/:consignmentId', checkRole('exclude', ['warehouse']), getComplaintsByConsignmentId);
+
+// Lấy chi tiết khiếu nại - đặt cuối cùng để tránh conflict với các route khác
+router.get('/:id', checkRole('exclude', ['warehouse']), getComplaintById);
 
 module.exports = router;

@@ -245,4 +245,9 @@ module.exports = {
         EC: -1,
         EM: 'Trạng thái đơn hàng không chính xác',
     },
+    CREATE_SUCCESS: {
+        status: 200,
+        EC: 0,
+        EM: 'Tạo thành công',
+    },
 };

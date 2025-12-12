@@ -1,5 +1,5 @@
 const { Model, DataTypes } = require('sequelize');
-const employee = require('./employee');
+const { BOL_STATUS_VALUES } = require('../constants/enums');
 
 module.exports = (sequelize) => {
     class AnonymousConsignment extends Model {
@@ -24,16 +24,10 @@ module.exports = (sequelize) => {
                 autoIncrement: true,
             },
             status: {
-                type: DataTypes.ENUM(
-                    'source_warehouse_received',       // NEW - Kho nguồn đã nhận (thay china_warehouse_received)
-                    'in_transit',                      // NEW - Đang trung chuyển qua kho trung gian
-                    'destination_warehouse_received',  // NEW - Kho đích đã nhận (thay vietnam_warehouse_received)
-                    // Legacy statuses - keep for backward compatibility during migration
-                    'china_warehouse_received',        // DEPRECATED - use source_warehouse_received
-                    'vietnam_warehouse_received'       // DEPRECATED - use destination_warehouse_received
-                ),
+                type: DataTypes.ENUM(...BOL_STATUS_VALUES),
                 allowNull: false,
-                comment: 'Trạng thái lô hàng ẩn danh (đã cập nhật với 3 trạng thái mới)',
+                defaultValue: 'source_warehouse_received',
+                comment: 'Trạng thái lô hàng ẩn danh',
             },
             weight: {
                 type: DataTypes.DECIMAL(10, 2),
@@ -52,11 +46,26 @@ module.exports = (sequelize) => {
 
     AnonymousConsignment.afterCreate(async (anonymous, options) => {
         const History = sequelize.models.History;
+        const Employee = sequelize.models.Employee;
+        const employeeId = options.user?.id || null;
+        let employeeName = null;
+
+        if (employeeId) {
+            const employee = await Employee.findByPk(employeeId);
+            employeeName = employee?.name || null;
+        }
+
         await History.create(
             {
                 anonymous_id: anonymous.id,
+                entity_type: 'anonymous',
+                new_status: anonymous.status,
                 status: anonymous.status,
-                employee_id: options.user?.id || null,
+                employee_id: employeeId,
+                employee_name: employeeName,
+                performed_by: employeeId ? 'employee' : 'system',
+                action_time: new Date(),
+                note: `Tạo đơn vô danh #${anonymous.id}`,
             },
             { transaction: options.transaction }
         );
@@ -64,15 +73,29 @@ module.exports = (sequelize) => {
 
     AnonymousConsignment.afterUpdate(async (anonymous, options) => {
         const History = sequelize.models.History;
+        const Employee = sequelize.models.Employee;
 
         if (anonymous._previousDataValues.status !== anonymous.status) {
             const employeeId = options.user?.id || anonymous?.employee_id || null;
+            let employeeName = null;
+
+            if (employeeId) {
+                const employee = await Employee.findByPk(employeeId);
+                employeeName = employee?.name || null;
+            }
 
             await History.create(
                 {
                     anonymous_id: anonymous.id,
+                    entity_type: 'anonymous',
+                    previous_status: anonymous._previousDataValues.status,
+                    new_status: anonymous.status,
                     status: anonymous.status,
                     employee_id: employeeId,
+                    employee_name: employeeName,
+                    performed_by: employeeId ? 'employee' : 'system',
+                    action_time: new Date(),
+                    note: `Cập nhật trạng thái đơn vô danh #${anonymous.id}`,
                 },
                 { transaction: options.transaction }
             );

@@ -12,6 +12,10 @@ const {
     updateOrderService,
     updateOrderDestinationWarehouseService,
     updateOrderSourceWarehouseService,
+    confirmOrderPaymentService,
+    createOrderRefundService,
+    getOrderPaymentHistoryService,
+    getOrderRefundHistoryService,
 } = require('../services/orderService');
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
 
@@ -119,6 +123,66 @@ const updateOrderSourceWarehouse = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
+/**
+ * Xác nhận thanh toán đơn hàng
+ * POST /api/v1/order/:id/confirm-payment
+ */
+const confirmOrderPayment = async (req, res) => {
+    const { amount, payment_method, record_date, content, notes } = req.body;
+
+    if (!amount || amount <= 0) {
+        return badRequestResponse(res, 'Số tiền thanh toán không hợp lệ');
+    }
+
+    const result = await confirmOrderPaymentService(req.user, req.params.id, {
+        amount,
+        payment_method,
+        record_date,
+        content,
+        notes
+    });
+    return handleServiceResponse(res, result);
+};
+
+/**
+ * Tạo hoàn tiền cho đơn hàng
+ * POST /api/v1/order/:id/refund
+ */
+const createOrderRefund = async (req, res) => {
+    const { amount, reason, record_date, content, notes } = req.body;
+
+    if (!amount || amount <= 0) {
+        return badRequestResponse(res, 'Số tiền hoàn không hợp lệ');
+    }
+
+    const result = await createOrderRefundService(req.user, req.params.id, {
+        amount,
+        reason,
+        record_date,
+        content,
+        notes
+    });
+    return handleServiceResponse(res, result);
+};
+
+/**
+ * Lấy lịch sử thanh toán của đơn hàng
+ * GET /api/v1/order/:id/payment-history
+ */
+const getOrderPaymentHistory = async (req, res) => {
+    const result = await getOrderPaymentHistoryService(req.params.id);
+    return handleServiceResponse(res, result);
+};
+
+/**
+ * Lấy lịch sử hoàn tiền của đơn hàng
+ * GET /api/v1/order/:id/refund-history
+ */
+const getOrderRefundHistory = async (req, res) => {
+    const result = await getOrderRefundHistoryService(req.params.id);
+    return handleServiceResponse(res, result);
+};
+
 module.exports = {
     createOrder,
     getAllOrder,
@@ -133,4 +197,8 @@ module.exports = {
     approveOrder,
     updateOrderDestinationWarehouse,
     updateOrderSourceWarehouse,
+    confirmOrderPayment,
+    createOrderRefund,
+    getOrderPaymentHistory,
+    getOrderRefundHistory,
 };

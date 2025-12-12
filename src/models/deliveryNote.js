@@ -1,5 +1,5 @@
 const { Model, DataTypes } = require('sequelize');
-const employee = require('./employee');
+const { DELIVERY_NOTE_STATUS_VALUES, DELIVERY_NOTE_TYPE_VALUES } = require('../constants/enums');
 
 module.exports = (sequelize) => {
     class DeliveryNote extends Model {
@@ -62,7 +62,7 @@ module.exports = (sequelize) => {
                 allowNull: true,
             },
             status: {
-                type: DataTypes.ENUM('waiting_export', 'exported', 'cancelled'),
+                type: DataTypes.ENUM(...DELIVERY_NOTE_STATUS_VALUES),
                 allowNull: false,
             },
             note: {
@@ -70,7 +70,7 @@ module.exports = (sequelize) => {
                 allowNull: true,
             },
             type: {
-                type: DataTypes.ENUM('order', 'consignment'),
+                type: DataTypes.ENUM(...DELIVERY_NOTE_TYPE_VALUES),
                 allowNull: false,
             },
             number_of_order: {
@@ -97,6 +97,7 @@ module.exports = (sequelize) => {
                 delivery_id: deliveryNote.id,
                 status: deliveryNote.status,
                 employee_id: options.user?.id || null,
+                entity_type: 'delivery',
             },
             { transaction: options.transaction }
         );
@@ -126,6 +127,7 @@ module.exports = (sequelize) => {
                     delivery_id: deliveryNote.id,
                     status: deliveryNote.status,
                     employee_id: employeeId,
+                    entity_type: 'delivery',
                 },
                 { transaction: options.transaction }
             );

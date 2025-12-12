@@ -7,6 +7,7 @@ const {
     updateDeliveryNote,
     cancelDeliveryNote,
     exportDeliveryNote,
+    payDeliveryNote,
 } = require('../../controllers/deliveryNoteController');
 const checkRole = require('../../middleware/checkRole');
 
@@ -20,6 +21,7 @@ router.get('/query', queryDeliveryNote);
 router.get('/:id', getDeliveryNoteById);
 router.patch('/cancel/:id', cancelDeliveryNote);
 router.patch('/export/:id', exportDeliveryNote);
+router.patch('/pay/:id', payDeliveryNote);
 router.patch('/:id', updateDeliveryNote);
 
 module.exports = router;

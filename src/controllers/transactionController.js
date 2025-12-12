@@ -8,6 +8,8 @@ const {
     cancelTransactionService,
     getAllTransactionsService,
     getTransactionByCustomerIdService,
+    updateRecordDateService,
+    getRevenueReportService,
 } = require('../services/transactionService');
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
 
@@ -20,11 +22,12 @@ const withdrawTransaction = async (req, res) => {
 };
 
 const createTransaction = async (req, res) => {
-    const { customer_id, value, type, content } = req.body;
+    const { customer_id, value, category, content } = req.body;
 
-    const valid = ['withdraw', 'deposit'];
+    // Chỉ cho phép nhân viên tạo giao dịch nạp/rút tiền
+    const validCategories = ['withdraw', 'deposit'];
 
-    if (!customer_id || !value || !valid.includes(type) || value < 0) {
+    if (!customer_id || !value || !validCategories.includes(category) || value < 0) {
         return badRequestResponse(res, 'Dữ liệu không hợp lệ');
     }
 
@@ -77,6 +80,28 @@ const queryTransaction = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
+/**
+ * Cập nhật ngày ghi nhận doanh thu
+ * PUT /api/v1/transaction/:id/record-date
+ */
+const updateRecordDate = async (req, res) => {
+    const { recordDate } = req.body;
+    if (!recordDate) {
+        return badRequestResponse(res, 'Ngày ghi nhận doanh thu không hợp lệ');
+    }
+    const result = await updateRecordDateService(req.user, req.params.id, recordDate);
+    return handleServiceResponse(res, result);
+};
+
+/**
+ * Lấy báo cáo doanh thu
+ * GET /api/v1/transaction/revenue-report
+ */
+const getRevenueReport = async (req, res) => {
+    const result = await getRevenueReportService(req.query);
+    return handleServiceResponse(res, result);
+};
+
 module.exports = {
     withdrawTransaction,
     createTransaction,
@@ -87,4 +112,6 @@ module.exports = {
     getAllTransation,
     getTransactionByCustomerId,
     queryTransaction,
+    updateRecordDate,
+    getRevenueReport,
 };

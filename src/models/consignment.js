@@ -1,4 +1,5 @@
 const { Model, DataTypes } = require('sequelize');
+const { CONSIGNMENT_STATUS_VALUES, PAYMENT_STATUS_VALUES } = require('../constants/enums');
 
 module.exports = (sequelize) => {
     class Consignment extends Model {
@@ -40,6 +41,12 @@ module.exports = (sequelize) => {
                 foreignKey: 'consignment_id',
                 as: 'bol',
             });
+
+            // OrderReturn association (đơn ký gửi cũng có thể hoàn tiền)
+            Consignment.hasMany(models.OrderReturn, {
+                foreignKey: 'consignment_id',
+                as: 'returns',
+            });
         }
     }
 
@@ -59,20 +66,9 @@ module.exports = (sequelize) => {
                 onDelete: 'RESTRICT',
             },
             status: {
-                type: DataTypes.ENUM(
-                    'shop_shipping',
-                    'source_warehouse_received',       // NEW - Kho nguồn đã nhận
-                    'in_transit',                      // NEW - Đang trung chuyển qua kho trung gian
-                    'destination_warehouse_received',  // NEW - Kho đích đã nhận
-                    'waiting_export',
-                    'exported',
-                    'cancelled',
-                    // Legacy statuses - keep for backward compatibility during migration
-                    'china_warehouse_received',        // DEPRECATED - use source_warehouse_received
-                    'vietnam_warehouse_received'       // DEPRECATED - use destination_warehouse_received
-                ),
+                type: DataTypes.ENUM(...CONSIGNMENT_STATUS_VALUES),
                 allowNull: false,
-                comment: 'Trạng thái lô hàng (đã cập nhật với 3 trạng thái mới)',
+                comment: 'Trạng thái đơn ký gửi',
             },
             shipping_fee: {
                 type: DataTypes.DECIMAL(15, 0),
@@ -163,6 +159,28 @@ module.exports = (sequelize) => {
                 },
                 onDelete: 'SET NULL',
             },
+
+            // Payment status (independent from consignment status)
+            payment_status: {
+                type: DataTypes.ENUM(...PAYMENT_STATUS_VALUES),
+                allowNull: false,
+                defaultValue: 'unpaid',
+                comment: 'Trạng thái thanh toán - độc lập với trạng thái đơn ký gửi',
+            },
+
+            // Storage tracking fields
+            storage_days: {
+                type: DataTypes.INTEGER,
+                allowNull: false,
+                defaultValue: 0,
+                comment: 'Số ngày lưu kho tại kho hiện tại',
+            },
+            is_storage_warning: {
+                type: DataTypes.BOOLEAN,
+                allowNull: false,
+                defaultValue: false,
+                comment: 'Cảnh báo nếu lưu kho quá 15 ngày',
+            },
         },
         {
             timestamps: true,
@@ -203,7 +221,12 @@ module.exports = (sequelize) => {
         await History.create(
             {
                 consignment_id: consignment.id,
+                entity_type: 'consignment',
+                new_status: consignment.status,
                 status: consignment.status,
+                performed_by: 'customer',
+                action_time: new Date(),
+                note: `Tạo đơn ký gửi ${consignment.id}`,
             },
             { transaction: options.transaction }
         );
@@ -218,19 +241,45 @@ module.exports = (sequelize) => {
         consignment.outstanding_amount = Math.round(
             consignment.total_amount - (consignment.amount_paid || 0)
         );
+
+        // Auto-update payment_status based on amount_paid
+        const amountPaid = consignment.amount_paid || 0;
+        const totalAmount = consignment.total_amount || 0;
+        if (amountPaid <= 0) {
+            consignment.payment_status = 'unpaid';
+        } else if (amountPaid >= totalAmount) {
+            consignment.payment_status = 'paid';
+        } else {
+            consignment.payment_status = 'partial_paid';
+        }
     });
 
     Consignment.afterUpdate(async (consignment, options) => {
         const History = sequelize.models.History;
         const DeliveryNote = sequelize.models.DeliveryNote;
+        const Employee = sequelize.models.Employee;
 
         if (consignment._previousDataValues.status !== consignment.status) {
-            const employeeId = options?.user.id || null;
+            const employeeId = options?.user?.id || null;
+            let employeeName = null;
+
+            if (employeeId) {
+                const employee = await Employee.findByPk(employeeId);
+                employeeName = employee?.name || null;
+            }
+
             await History.create(
                 {
                     consignment_id: consignment.id,
+                    entity_type: 'consignment',
+                    previous_status: consignment._previousDataValues.status,
+                    new_status: consignment.status,
                     status: consignment.status,
                     employee_id: employeeId,
+                    employee_name: employeeName,
+                    performed_by: employeeId ? 'employee' : 'system',
+                    action_time: new Date(),
+                    note: `Đơn ký gửi ${consignment.id} chuyển từ ${consignment._previousDataValues.status} sang ${consignment.status}`,
                 },
                 { transaction: options.transaction }
             );

@@ -333,7 +333,7 @@ const cancelDeliveryNoteService = async (user, id) => {
                 await order.update(
                     {
                         delivery_id: null,
-                        status: 'vietnam_warehouse_received',
+                        status: 'destination_warehouse_received',
                     },
                     { transaction, user }
                 );
@@ -345,7 +345,7 @@ const cancelDeliveryNoteService = async (user, id) => {
                 await consignment.update(
                     {
                         delivery_id: null,
-                        status: 'vietnam_warehouse_received',
+                        status: 'destination_warehouse_received',
                     },
                     { transaction, user }
                 );
@@ -364,6 +364,10 @@ const cancelDeliveryNoteService = async (user, id) => {
     }
 };
 
+/**
+ * Xuất kho - chỉ đổi trạng thái đơn hàng sang 'exported'
+ * Không thanh toán, không tạo transaction
+ */
 const exportDeliveryNoteService = async (user, id) => {
     const transaction = await sequelize.transaction();
     try {
@@ -372,10 +376,10 @@ const exportDeliveryNoteService = async (user, id) => {
             include: [
                 { model: Order, as: 'orders' },
                 { model: Consignment, as: 'consignments' },
-                { model: Customer, as: 'customer' },
             ],
             transaction,
         });
+
         if (!deliveryNote) {
             await transaction.rollback();
             return responseCodes.NOT_FOUND;
@@ -386,82 +390,196 @@ const exportDeliveryNoteService = async (user, id) => {
             return responseCodes.DELIVERY_EXPORTED;
         }
 
+        // Cập nhật trạng thái các đơn hàng
         if (deliveryNote.orders.length > 0) {
             for (const order of deliveryNote.orders) {
-                const paymentData = {
-                    customer_id: order.customer_id,
-                    value: order.outstanding_amount,
-                    type: 'payment',
-                    content: 'Thanh toán đơn hàng ' + order.id,
-                    employee_id: user.id,
-                };
-                await paymentTransactionService(paymentData, transaction);
-                await order.update(
-                    {
-                        status: 'exported',
-                        amount_paid: order.total_amount,
-                    },
-                    { transaction, user }
-                );
+                await order.update({ status: 'exported' }, { transaction, user });
             }
         }
 
+        // Cập nhật trạng thái các đơn ký gửi
         if (deliveryNote.consignments.length > 0) {
             for (const consignment of deliveryNote.consignments) {
-                const paymentData = {
-                    customer_id: consignment.customer_id,
-                    value: consignment.outstanding_amount,
-                    type: 'payment',
-                    content: 'Thanh toán đơn ký gửi ' + consignment.id,
-                    employee_id: user.id,
-                };
-                await paymentTransactionService(paymentData, transaction);
-                await consignment.update(
-                    {
-                        status: 'exported',
-                        amount_paid: consignment.total_amount,
-                    },
-                    { transaction, user }
-                );
+                await consignment.update({ status: 'exported' }, { transaction, user });
             }
         }
 
-        if (deliveryNote.incurred_fee > 0) {
-            const paymentData = {
-                customer_id: deliveryNote.customer_id,
-                value: deliveryNote.incurred_fee,
-                type: 'payment',
-                content: 'Thanh toán phí phát sinh của phiếu xuất kho ' + deliveryNote.id,
-                employee_id: user.id,
-            };
-            await paymentTransactionService(paymentData, transaction);
-        }
-
-        await deliveryNote.update(
-            { status: 'exported', amount_paid: deliveryNote.total_amount },
-            { transaction, user }
-        );
-        const customer = await Customer.findOne({
-            where: { id: deliveryNote.customer_id },
-            transaction,
-        });
-
-        if (customer) {
-            await customer.update(
-                {
-                    accumulation: customer.accumulation + deliveryNote.total_amount,
-                },
-                { transaction, user }
-            );
-        }
+        // Cập nhật trạng thái phiếu xuất kho
+        await deliveryNote.update({ status: 'exported' }, { transaction, user });
 
         await transaction.commit();
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            deliveryNote,
+            DT: { deliveryNote },
         };
     } catch (error) {
+        await transaction.rollback();
         logger.logError('DeliveryNote service error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+/**
+ * Thanh toán phiếu xuất kho
+ * @param {Object} user - Nhân viên thực hiện
+ * @param {number} id - ID phiếu xuất kho
+ * @param {Object} data - { record_date: Date } - Ngày ghi nhận doanh thu
+ */
+const payDeliveryNoteService = async (user, id, data) => {
+    const transaction = await sequelize.transaction();
+    const Transaction = sequelize.models.Transaction;
+
+    try {
+        const deliveryNote = await DeliveryNote.findOne({
+            where: { id },
+            include: [
+                { model: Order, as: 'orders' },
+                { model: Consignment, as: 'consignments' },
+                { model: Customer, as: 'customer' },
+            ],
+            transaction,
+        });
+
+        if (!deliveryNote) {
+            await transaction.rollback();
+            return responseCodes.NOT_FOUND;
+        }
+
+        // Kiểm tra đã thanh toán đủ chưa
+        if (deliveryNote.outstanding_amount <= 0) {
+            await transaction.rollback();
+            return {
+                ...responseCodes.INVALID,
+                EM: 'Phiếu xuất kho đã được thanh toán đầy đủ',
+            };
+        }
+
+        const recordDate = data.record_date ? new Date(data.record_date) : new Date();
+        const customer = deliveryNote.customer;
+
+        // Thanh toán các đơn hàng
+        if (deliveryNote.orders.length > 0) {
+            for (const order of deliveryNote.orders) {
+                if (order.outstanding_amount > 0) {
+                    // Reload customer để lấy balance mới nhất
+                    await customer.reload({ transaction });
+                    const balanceAfter =
+                        parseInt(customer.balance, 10) - parseInt(order.outstanding_amount, 10);
+
+                    await Transaction.create(
+                        {
+                            customer_id: order.customer_id,
+                            value: order.outstanding_amount,
+                            balance_after: balanceAfter,
+                            type: 'receipt',
+                            category: 'payment',
+                            content: `Thanh toán đơn hàng ${order.id}`,
+                            status: 'completed',
+                            employee_id: user.id,
+                            approved_by: user.id,
+                            approved_at: new Date(),
+                            record_date: recordDate,
+                            order_id: order.id,
+                        },
+                        { transaction }
+                    );
+
+                    await customer.update({ balance: balanceAfter }, { transaction });
+
+                    await order.update({ amount_paid: order.total_amount }, { transaction, user });
+                }
+            }
+        }
+
+        // Thanh toán các đơn ký gửi
+        if (deliveryNote.consignments.length > 0) {
+            for (const consignment of deliveryNote.consignments) {
+                if (consignment.outstanding_amount > 0) {
+                    // Reload customer để lấy balance mới nhất
+                    await customer.reload({ transaction });
+                    const balanceAfter =
+                        parseInt(customer.balance, 10) -
+                        parseInt(consignment.outstanding_amount, 10);
+
+                    await Transaction.create(
+                        {
+                            customer_id: consignment.customer_id,
+                            value: consignment.outstanding_amount,
+                            balance_after: balanceAfter,
+                            type: 'receipt',
+                            category: 'payment',
+                            content: `Thanh toán đơn ký gửi ${consignment.id}`,
+                            status: 'completed',
+                            employee_id: user.id,
+                            approved_by: user.id,
+                            approved_at: new Date(),
+                            record_date: recordDate,
+                            consignment_id: consignment.id,
+                        },
+                        { transaction }
+                    );
+
+                    await customer.update({ balance: balanceAfter }, { transaction });
+
+                    await consignment.update(
+                        { amount_paid: consignment.total_amount },
+                        { transaction, user }
+                    );
+                }
+            }
+        }
+
+        // Thanh toán phí phát sinh (nếu có)
+        if (deliveryNote.incurred_fee > 0) {
+            await customer.reload({ transaction });
+            const balanceAfter =
+                parseInt(customer.balance, 10) - parseInt(deliveryNote.incurred_fee, 10);
+
+            await Transaction.create(
+                {
+                    customer_id: deliveryNote.customer_id,
+                    value: deliveryNote.incurred_fee,
+                    balance_after: balanceAfter,
+                    type: 'receipt',
+                    category: 'payment',
+                    content: `Phí phát sinh phiếu xuất kho #${deliveryNote.id}`,
+                    status: 'completed',
+                    employee_id: user.id,
+                    approved_by: user.id,
+                    approved_at: new Date(),
+                    record_date: recordDate,
+                },
+                { transaction }
+            );
+
+            await customer.update({ balance: balanceAfter }, { transaction });
+        }
+
+        // Cập nhật phiếu xuất kho
+        await deliveryNote.update(
+            {
+                amount_paid: deliveryNote.total_amount,
+                outstanding_amount: 0,
+            },
+            { transaction, user }
+        );
+
+        // Cập nhật tích lũy khách hàng
+        await customer.reload({ transaction });
+        await customer.update(
+            { accumulation: customer.accumulation + deliveryNote.total_amount },
+            { transaction }
+        );
+
+        await transaction.commit();
+        return {
+            ...responseCodes.UPDATE_SUCCESS,
+            EM: 'Thanh toán phiếu xuất kho thành công',
+            DT: { deliveryNote },
+        };
+    } catch (error) {
+        await transaction.rollback();
+        logger.logError('DeliveryNote payment service error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -474,4 +592,5 @@ module.exports = {
     updateDeliveryNoteService,
     cancelDeliveryNoteService,
     exportDeliveryNoteService,
+    payDeliveryNoteService,
 };

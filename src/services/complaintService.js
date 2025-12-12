@@ -204,6 +204,121 @@ const confirmProcessService = async (user, id) => {
     }
 };
 
+/**
+ * Lấy danh sách khiếu nại theo order_id
+ */
+const getComplaintsByOrderIdService = async (orderId) => {
+    try {
+        const complaints = await Complaint.findAll({
+            where: { order_id: orderId },
+            order: [['create_at', 'DESC']],
+            include: [
+                { model: Employee, as: 'employee', attributes: ['id', 'name'] },
+                { model: Customer, as: 'customer', attributes: ['id', 'name'] },
+            ],
+        });
+
+        return {
+            ...responseCodes.GET_DATA_SUCCESS,
+            DT: { complaints },
+        };
+    } catch (error) {
+        logger.logError('Get complaints by order error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+/**
+ * Lấy danh sách khiếu nại theo consignment_id
+ */
+const getComplaintsByConsignmentIdService = async (consignmentId) => {
+    try {
+        const complaints = await Complaint.findAll({
+            where: { consignment_id: consignmentId },
+            order: [['create_at', 'DESC']],
+            include: [
+                { model: Employee, as: 'employee', attributes: ['id', 'name'] },
+                { model: Customer, as: 'customer', attributes: ['id', 'name'] },
+            ],
+        });
+
+        return {
+            ...responseCodes.GET_DATA_SUCCESS,
+            DT: { complaints },
+        };
+    } catch (error) {
+        logger.logError('Get complaints by consignment error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+/**
+ * Lấy chi tiết khiếu nại theo ID
+ */
+const getComplaintByIdService = async (id) => {
+    try {
+        const complaint = await Complaint.findOne({
+            where: { id },
+            include: [
+                { model: Employee, as: 'employee', attributes: ['id', 'name'] },
+                { model: Customer, as: 'customer', attributes: ['id', 'name', 'phone', 'email'] },
+                { model: Order, as: 'order', attributes: ['id', 'status', 'total_amount', 'amount_paid'] },
+                { model: Consignment, as: 'consignment', attributes: ['id', 'status', 'total_amount', 'amount_paid'] },
+                {
+                    model: History,
+                    as: 'histories',
+                    include: [{ model: Employee, as: 'employee', attributes: ['id', 'name'] }],
+                    order: [['create_at', 'DESC']],
+                },
+            ],
+        });
+
+        if (!complaint) {
+            return responseCodes.NOT_FOUND;
+        }
+
+        return {
+            ...responseCodes.GET_DATA_SUCCESS,
+            DT: { complaint },
+        };
+    } catch (error) {
+        logger.logError('Get complaint by id error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+/**
+ * Hoàn thành xử lý khiếu nại
+ */
+const completeComplaintService = async (user, id, data) => {
+    try {
+        const complaint = await Complaint.findOne({ where: { id } });
+        if (!complaint) {
+            return responseCodes.NOT_FOUND;
+        }
+
+        if (complaint.status !== 'processing') {
+            return { ...responseCodes.INVALID, EM: 'Khiếu nại chưa được tiếp nhận xử lý' };
+        }
+
+        await complaint.update(
+            {
+                status: 'completed',
+                note: data.note || complaint.note,
+            },
+            { user }
+        );
+
+        return {
+            ...responseCodes.UPDATE_SUCCESS,
+            DT: { complaint },
+        };
+    } catch (error) {
+        logger.logError('Complete complaint error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
 module.exports = {
     createComplaintService,
     getAllComplaintService,
@@ -212,4 +327,9 @@ module.exports = {
     deleteComplaintService,
     confirmProcessService,
     queryComplaintService,
+    // New services
+    getComplaintsByOrderIdService,
+    getComplaintsByConsignmentIdService,
+    getComplaintByIdService,
+    completeComplaintService,
 };

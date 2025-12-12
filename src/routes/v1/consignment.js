@@ -9,6 +9,8 @@ const {
     cancelConsignment,
     customerCancelConsignment,
     deleteConsignment,
+    confirmConsignmentPayment,
+    getConsignmentPaymentHistory,
 } = require('../../controllers/consignmentController');
 const checkRole = require('../../middleware/checkRole');
 const {
@@ -33,5 +35,19 @@ router.patch(
     updateConsignment
 );
 router.delete('/:id', checkRole('include', ['customer']), deleteConsignment);
+
+// Payment API
+router.post(
+    '/:id/confirm-payment',
+    checkRole('include', ['admin', 'accountant']),
+    confirmConsignmentPayment
+);
+
+// Payment history
+router.get(
+    '/:id/payment-history',
+    checkRole('exclude', ['warehouse']),
+    getConsignmentPaymentHistory
+);
 
 module.exports = router;

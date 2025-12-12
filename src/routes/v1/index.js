@@ -72,6 +72,14 @@ const defaultRoutes = [
         path: '/statistics',
         route: require('./statistics.js'),
     },
+    {
+        path: '/order-returns',
+        route: require('./orderReturn.js'),
+    },
+    {
+        path: '/storage-warning',
+        route: require('./storageWarning.js'),
+    },
 ];
 defaultRoutes.forEach((route) => {
     router.use(route.path, route.route);

@@ -90,26 +90,13 @@ const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, 
             { transaction }
         );
 
-        // Cập nhật đơn hàng
+        // Cập nhật đơn hàng (hook beforeUpdate sẽ tự tạo History khi status thay đổi)
         await order.update(
             {
                 status: newStatus,
                 current_warehouse_id: warehouseId,
             },
             { transaction, user: { id: employeeId } }
-        );
-
-        // Tạo history record
-        await History.create(
-            {
-                order_id: orderId,
-                status: newStatus,
-                warehouse_id: warehouseId,
-                action_type: actionType,
-                employee_id: employeeId,
-                note,
-            },
-            { transaction }
         );
 
         // Cập nhật current_load của kho
@@ -202,15 +189,30 @@ const transferOrderBetweenWarehousesService = async (
             { transaction }
         );
 
+        // Lấy thông tin nhân viên
+        const employee = await Employee.findByPk(employeeId);
+
         // Tạo history record cho xuất kho
         await History.create(
             {
                 order_id: orderId,
+                entity_type: 'order',
+                previous_status: order.status,
+                new_status: 'in_transit',
                 status: 'in_transit',
                 warehouse_id: fromWarehouseId,
-                action_type: 'warehouse_shipped',
+                warehouse_name: fromWarehouse.name,
                 employee_id: employeeId,
+                employee_name: employee?.name || null,
+                performed_by: 'employee',
+                action_time: new Date(),
                 note: `Xuất sang kho "${toWarehouse.name}"`,
+                metadata: {
+                    from_warehouse_id: fromWarehouseId,
+                    from_warehouse_name: fromWarehouse.name,
+                    to_warehouse_id: toWarehouseId,
+                    to_warehouse_name: toWarehouse.name,
+                },
             },
             { transaction }
         );
@@ -218,13 +220,13 @@ const transferOrderBetweenWarehousesService = async (
         // Giảm current_load của kho xuất
         await fromWarehouse.decrement('current_load', { by: 1, transaction });
 
-        // Cập nhật trạng thái đơn hàng
+        // Cập nhật trạng thái đơn hàng (không pass user để tránh duplicate history từ hook)
         await order.update(
             {
                 status: 'in_transit',
                 current_warehouse_id: null,
             },
-            { transaction, user: { id: employeeId } }
+            { transaction, hooks: false }
         );
 
         await transaction.commit();

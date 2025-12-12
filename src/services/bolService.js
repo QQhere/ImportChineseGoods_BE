@@ -8,8 +8,63 @@ const Consignment = sequelize.models.Consignment;
 const Order = sequelize.models.Order;
 const Customer = sequelize.models.Customer;
 const History = sequelize.models.History;
+const Warehouse = sequelize.models.Warehouse;
+const OrderReturn = sequelize.models.OrderReturn;
 const responseCodes = require('../utils/responseTypes');
 const logger = require('../config/logger');
+const { WAREHOUSE_REGION, BOL_STATUS } = require('../constants/enums');
+
+/**
+ * Xác định trạng thái BOL dựa vào loại đơn và kho hiện tại
+ * @param {string} entityType - Loại đơn: 'order', 'consignment', 'anonymous', 'return'
+ * @param {number} currentWarehouseId - ID kho hiện tại
+ * @param {string} warehouseRegion - Region của kho: 'china' hoặc 'vietnam'
+ * @param {number|null} sourceWarehouseId - ID kho nguồn (order có, consignment không có)
+ * @param {number|null} destinationWarehouseId - ID kho đích
+ * @returns {string} Trạng thái BOL
+ */
+const determineStatus = (entityType, currentWarehouseId, warehouseRegion, sourceWarehouseId, destinationWarehouseId) => {
+    switch (entityType) {
+        case 'order':
+            // Order có cả source_id và destination_id
+            if (currentWarehouseId === sourceWarehouseId) {
+                return BOL_STATUS.SOURCE_WAREHOUSE_RECEIVED;
+            } else if (currentWarehouseId === destinationWarehouseId) {
+                return BOL_STATUS.DESTINATION_WAREHOUSE_RECEIVED;
+            } else {
+                return BOL_STATUS.IN_TRANSIT;
+            }
+
+        case 'consignment':
+            // Consignment chỉ có destination_id, cần kiểm tra theo region
+            if (warehouseRegion === WAREHOUSE_REGION.CHINA) {
+                return BOL_STATUS.SOURCE_WAREHOUSE_RECEIVED;
+            } else if (currentWarehouseId === destinationWarehouseId) {
+                return BOL_STATUS.DESTINATION_WAREHOUSE_RECEIVED;
+            } else {
+                return BOL_STATUS.IN_TRANSIT;
+            }
+
+        case 'anonymous':
+            // Anonymous không có source_id và destination_id, kiểm tra theo region
+            if (warehouseRegion === WAREHOUSE_REGION.CHINA) {
+                return BOL_STATUS.SOURCE_WAREHOUSE_RECEIVED;
+            } else {
+                return BOL_STATUS.DESTINATION_WAREHOUSE_RECEIVED;
+            }
+
+        case 'return':
+            // Order return chỉ có destination_id
+            if (currentWarehouseId === destinationWarehouseId) {
+                return BOL_STATUS.DESTINATION_WAREHOUSE_RECEIVED;
+            } else {
+                return BOL_STATUS.IN_TRANSIT;
+            }
+
+        default:
+            return BOL_STATUS.IN_TRANSIT;
+    }
+};
 
 const createBOLService = async (data, dbTransation) => {
     const transaction = dbTransation || (await sequelize.transaction());
@@ -26,15 +81,14 @@ const createBOLService = async (data, dbTransation) => {
 
         const anonymous = await AnonymousConsignment.create(anonymousData, { transaction });
 
-        // Tạo BOL với đúng status từ data (china_warehouse_received hoặc vietnam_warehouse_received)
+        // Tạo BOL với đúng status từ data (source_warehouse_received hoặc destination_warehouse_received)
         // Lưu warehouse info trực tiếp vào BOL để có thể filter
         const bolData = {
             bol_code: data.bol_code,
             anonymous_id: anonymous.id,
             status: data.status, // QUAN TRỌNG: set status cho BOL = status được gửi lên
             weight: data.weight,
-            source_warehouse_id: data.source_warehouse_id || null,
-            current_warehouse_id: data.current_warehouse_id || data.source_warehouse_id || null,
+            current_warehouse_id: data.current_warehouse_id || null,
         };
 
         const result = await BOL.create(bolData, { transaction });
@@ -61,12 +115,31 @@ const updateBOLService = async (user, bol_code, data) => {
     const transaction = await sequelize.transaction();
     try {
         const bol = await BOL.findOne({ where: { bol_code }, transaction });
+
+        // Lấy thông tin kho hiện tại (region và type)
+        const warehouse = await Warehouse.findOne({
+            where: { id: data.current_warehouse_id },
+            attributes: ['id', 'type', 'region'],
+            transaction,
+        });
+
+        if (!warehouse) {
+            await transaction.rollback();
+            return responseCodes.INVALID;
+        }
+
+        const warehouseRegion = warehouse.region;
+        const currentWarehouseId = data.current_warehouse_id;
+
+        // Nếu BOL chưa tồn tại -> tạo mới (đơn vô danh)
         if (!bol) {
-            // BOL chưa tồn tại - tạo mới với status được gửi lên
+            // Đơn vô danh: xác định status theo region
+            const newStatus = determineStatus('anonymous', currentWarehouseId, warehouseRegion, null, null);
+
             data.bol_code = bol_code;
+            data.status = newStatus;
             const result = await createBOLService(data, transaction);
 
-            // Kiểm tra kết quả trước khi commit
             if (result.EC === 0) {
                 await transaction.commit();
             } else {
@@ -75,86 +148,93 @@ const updateBOLService = async (user, bol_code, data) => {
             return result;
         }
 
-        if (
-            (data.status === 'china_warehouse_received' && bol.status !== 'shop_shipping') ||
-            (data.status === 'vietnam_warehouse_received' &&
-                bol.status !== 'china_warehouse_received') ||
-            (data.status === 'waiting_export' && bol.status !== 'vietnam_warehouse_received') ||
-            (data.status === 'exported' && bol.status !== 'waiting_export')
-        ) {
-            await transaction.rollback();
-            return responseCodes.STATUS_ORDER_INCORRECT;
+        // BOL đã tồn tại -> xác định loại đơn và cập nhật trạng thái
+        let newStatus;
+        let entityToUpdate = null;
+        let entityType = null;
+
+        if (bol.order_id) {
+            // Đơn đặt hàng hộ
+            entityType = 'order';
+            const order = await Order.findOne({ where: { id: bol.order_id }, transaction });
+            newStatus = determineStatus(
+                'order',
+                currentWarehouseId,
+                warehouseRegion,
+                order.source_warehouse_id,
+                order.destination_warehouse_id
+            );
+            entityToUpdate = order;
+        } else if (bol.consignment_id) {
+            // Đơn ký gửi
+            entityType = 'consignment';
+            const consignment = await Consignment.findOne({
+                where: { id: bol.consignment_id },
+                transaction,
+            });
+            newStatus = determineStatus(
+                'consignment',
+                currentWarehouseId,
+                warehouseRegion,
+                null,
+                consignment.destination_warehouse_id
+            );
+            entityToUpdate = consignment;
+        } else if (bol.anonymous_id) {
+            // Đơn vô danh
+            entityType = 'anonymous';
+            const anonymous = await AnonymousConsignment.findOne({
+                where: { id: bol.anonymous_id },
+                transaction,
+            });
+            newStatus = determineStatus('anonymous', currentWarehouseId, warehouseRegion, null, null);
+            entityToUpdate = anonymous;
+        } else if (bol.return_id) {
+            // Đơn trả hàng
+            entityType = 'return';
+            const returnOrder = await OrderReturn.findOne({
+                where: { id: bol.return_id },
+                transaction,
+            });
+            newStatus = determineStatus(
+                'return',
+                currentWarehouseId,
+                warehouseRegion,
+                null,
+                returnOrder.destination_warehouse_id
+            );
+            entityToUpdate = returnOrder;
         }
 
-        if (bol.status === data.status) {
+        // Nếu trạng thái giữ nguyên (quét lại cùng kho) -> trả về đã import
+        if (bol.status === newStatus) {
             await transaction.rollback();
             return responseCodes.BOL_IMPORTED;
         }
 
-        // Xác định warehouse updates cho BOL
-        const bolWarehouseUpdates = {};
-        if (data.status === 'china_warehouse_received' && data.source_warehouse_id) {
-            bolWarehouseUpdates.source_warehouse_id = data.source_warehouse_id;
-            bolWarehouseUpdates.current_warehouse_id = data.source_warehouse_id;
-        } else if (data.status === 'vietnam_warehouse_received' && data.current_warehouse_id) {
-            bolWarehouseUpdates.current_warehouse_id = data.current_warehouse_id;
-        }
-
+        // Cập nhật BOL
         await bol.update(
             {
-                status: data.status,
+                status: newStatus,
                 weight: data?.weight,
-                ...bolWarehouseUpdates,
+                current_warehouse_id: currentWarehouseId,
             },
             { transaction }
         );
 
-        // Xác định warehouse updates dựa trên trạng thái
-        const warehouseUpdates = {};
-        if (data.status === 'china_warehouse_received' && data.source_warehouse_id) {
-            warehouseUpdates.source_warehouse_id = data.source_warehouse_id;
-            warehouseUpdates.current_warehouse_id = data.source_warehouse_id;
-        } else if (data.status === 'vietnam_warehouse_received' && data.current_warehouse_id) {
-            warehouseUpdates.current_warehouse_id = data.current_warehouse_id;
-        }
+        // Cập nhật entity tương ứng
+        if (entityToUpdate) {
+            const updateData = {
+                status: newStatus,
+                weight: data?.weight,
+            };
 
-        if (data.status) {
-            if (bol.order_id) {
-                const order = await Order.findOne({ where: { id: bol.order_id }, transaction });
-                await order.update(
-                    {
-                        status: data.status,
-                        weight: data?.weight,
-                        ...warehouseUpdates,
-                    },
-                    { transaction, user }
-                );
-            } else if (bol.consignment_id) {
-                const consignment = await Consignment.findOne({
-                    where: { id: bol.consignment_id },
-                    transaction,
-                });
-                await consignment.update(
-                    {
-                        status: data.status,
-                        weight: data?.weight,
-                        ...warehouseUpdates,
-                    },
-                    { transaction, user }
-                );
-            } else if (bol.anonymous_id) {
-                const anonymous = await AnonymousConsignment.findOne({
-                    where: { id: bol.anonymous_id },
-                    transaction,
-                });
-                await anonymous.update(
-                    {
-                        status: data.status,
-                        weight: data?.weight,
-                    },
-                    { transaction, user }
-                );
+            // Chỉ cập nhật current_warehouse_id nếu entity không phải anonymous
+            if (entityType !== 'anonymous') {
+                updateData.current_warehouse_id = currentWarehouseId;
             }
+
+            await entityToUpdate.update(updateData, { transaction, user });
         }
 
         await transaction.commit();
@@ -201,9 +281,8 @@ const assignCustomerService = async (user, customerId, data) => {
             newConsignmentId = `KG${String(lastNumber + 1).padStart(4, '0')}`;
 
             // Xác định warehouse cho consignment
-            // Ưu tiên: 1. source_warehouse_id từ BOL, 2. default_warehouse_id của customer, 3. fallback warehouse_id = 1
-            const sourceWarehouseId = bol?.source_warehouse_id || null;
-            const currentWarehouseId = bol?.current_warehouse_id || sourceWarehouseId;
+            // Ưu tiên: 1. current_warehouse_id từ BOL, 2. default_warehouse_id của customer, 3. fallback warehouse_id = 1
+            const currentWarehouseId = bol?.current_warehouse_id || null;
             const destinationWarehouseId = customer.default_warehouse_id || 1;
 
             const consignment = await Consignment.create(
@@ -211,7 +290,6 @@ const assignCustomerService = async (user, customerId, data) => {
                     id: newConsignmentId,
                     customer_id: customerId,
                     destination_warehouse_id: destinationWarehouseId,
-                    source_warehouse_id: sourceWarehouseId,
                     current_warehouse_id: currentWarehouseId,
                     status: bol?.status,
                     weight: bol?.weight || 0,
@@ -361,16 +439,15 @@ const searchBOLService = async (query, page, pageSize) => {
                 );
             }
 
-            // Filter theo warehouse - ưu tiên từ BOL, fallback sang Order/Consignment
+            // Filter theo warehouse - từ BOL hoặc Order/Consignment
             if (query?.source_warehouse_id) {
                 conditions.push(
-                    `(b.source_warehouse_id = ${query.source_warehouse_id} OR o.source_warehouse_id = ${query.source_warehouse_id} OR c.source_warehouse_id = ${query.source_warehouse_id})`
+                    `(o.source_warehouse_id = ${query.source_warehouse_id} OR c.source_warehouse_id = ${query.source_warehouse_id})`
                 );
             }
             if (query?.current_warehouse_id) {
-                conditions.push(
-                    `(b.current_warehouse_id = ${query.current_warehouse_id} OR o.current_warehouse_id = ${query.current_warehouse_id} OR c.current_warehouse_id = ${query.current_warehouse_id})`
-                );
+                // Filter theo current_warehouse_id của BOL - vị trí hiện tại của vận đơn
+                conditions.push(`b.current_warehouse_id = ${query.current_warehouse_id}`);
             }
 
             const sql = `
@@ -422,16 +499,15 @@ const searchBOLService = async (query, page, pageSize) => {
                     conditions.push(`b.anonymous_id IS NOT NULL`);
                 }
 
-                // Filter theo warehouse - ưu tiên từ BOL, fallback sang Order/Consignment
+                // Filter theo warehouse - từ BOL hoặc Order/Consignment
                 if (query?.source_warehouse_id) {
                     conditions.push(
-                        `(b.source_warehouse_id = ${query.source_warehouse_id} OR o.source_warehouse_id = ${query.source_warehouse_id} OR c.source_warehouse_id = ${query.source_warehouse_id})`
+                        `(o.source_warehouse_id = ${query.source_warehouse_id} OR c.source_warehouse_id = ${query.source_warehouse_id})`
                     );
                 }
                 if (query?.current_warehouse_id) {
-                    conditions.push(
-                        `(b.current_warehouse_id = ${query.current_warehouse_id} OR o.current_warehouse_id = ${query.current_warehouse_id} OR c.current_warehouse_id = ${query.current_warehouse_id})`
-                    );
+                    // Filter theo current_warehouse_id của BOL - vị trí hiện tại của vận đơn
+                    conditions.push(`b.current_warehouse_id = ${query.current_warehouse_id}`);
                 }
 
                 // Count query

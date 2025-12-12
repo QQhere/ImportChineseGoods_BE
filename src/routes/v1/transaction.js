@@ -9,6 +9,8 @@ const {
     getAllTransation,
     getTransactionByCustomerId,
     queryTransaction,
+    updateRecordDate,
+    getRevenueReport,
 } = require('../../controllers/transactionController');
 const checkRole = require('../../middleware/checkRole');
 const { transactionLimiter } = require('../../middleware/rateLimiter');
@@ -57,5 +59,11 @@ router.post(
 );
 router.get('/status/:status', checkRole('exclude', ['customer']), getTransactionsByStatus);
 router.get('/query', checkRole('exclude', ['warehouse']), queryTransaction);
+
+// Báo cáo doanh thu
+router.get('/revenue-report', checkRole('include', ['admin', 'accountant']), getRevenueReport);
+
+// Cập nhật ngày ghi nhận doanh thu
+router.put('/:id/record-date', checkRole('include', ['admin', 'accountant']), updateRecordDate);
 
 module.exports = router;

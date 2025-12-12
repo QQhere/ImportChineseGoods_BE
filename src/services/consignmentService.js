@@ -8,6 +8,7 @@ const History = sequelize.models.History;
 const Employee = sequelize.models.Employee;
 const Warehouse = sequelize.models.Warehouse;
 const Customer = sequelize.models.Customer;
+const Transaction = sequelize.models.Transaction;
 const responseCodes = require('../utils/responseTypes');
 const { refundTransactionService } = require('./transactionService');
 const { Sequelize, Op } = require('sequelize');
@@ -410,6 +411,150 @@ const deleteConsignmentService = async (id) => {
     }
 };
 
+/**
+ * Xác nhận thanh toán đơn ký gửi
+ * @param {Object} user - Nhân viên thực hiện
+ * @param {string} consignmentId - ID đơn ký gửi
+ * @param {Object} data - { amount, payment_method, record_date, content, notes }
+ */
+const confirmConsignmentPaymentService = async (user, consignmentId, data) => {
+    const transaction = await sequelize.transaction();
+    try {
+        const consignment = await Consignment.findOne({
+            where: { id: consignmentId },
+            transaction,
+        });
+
+        if (!consignment) {
+            await transaction.rollback();
+            return responseCodes.NOT_FOUND;
+        }
+
+        const paymentAmount = parseInt(data.amount, 10);
+        if (paymentAmount <= 0) {
+            await transaction.rollback();
+            return {
+                EC: 1,
+                EM: 'Số tiền thanh toán phải lớn hơn 0',
+                status: 400,
+            };
+        }
+
+        // Kiểm tra số tiền còn nợ
+        const outstandingAmount = parseInt(consignment.outstanding_amount, 10) || 0;
+        if (paymentAmount > outstandingAmount) {
+            await transaction.rollback();
+            return {
+                EC: 1,
+                EM: `Số tiền thanh toán (${paymentAmount}) vượt quá số tiền còn nợ (${outstandingAmount})`,
+                status: 400,
+            };
+        }
+
+        const customer = await Customer.findOne({
+            where: { id: consignment.customer_id },
+            transaction,
+        });
+
+        // Tính toán
+        const newAmountPaid = (parseInt(consignment.amount_paid, 10) || 0) + paymentAmount;
+        const totalAmount = parseInt(consignment.total_amount, 10) || 0;
+        const newBalance = parseInt(customer.balance, 10) - paymentAmount;
+
+        // Cho phép số dư âm (công nợ khách hàng) khi admin xác nhận thanh toán
+
+        // Cập nhật consignment
+        await consignment.update(
+            {
+                amount_paid: newAmountPaid,
+            },
+            { transaction, user }
+        );
+
+        // Cập nhật số dư khách hàng
+        await customer.update(
+            {
+                balance: newBalance,
+            },
+            { transaction }
+        );
+
+        // Tạo transaction record
+        await Transaction.create(
+            {
+                customer_id: consignment.customer_id,
+                employee_id: user.id,
+                value: paymentAmount,
+                balance_after: newBalance,
+                type: 'receipt',
+                category: 'payment',
+                content: data.content || `Thanh toán đơn ký gửi ${consignmentId}`,
+                status: 'completed',
+                consignment_id: consignmentId,
+                record_date: data.record_date || new Date(),
+                payment_method: data.payment_method || 'balance',
+                approved_by: user.id,
+                approved_at: new Date(),
+            },
+            { transaction }
+        );
+
+        // Cập nhật tích lũy khách hàng
+        await customer.update(
+            {
+                accumulation: (parseInt(customer.accumulation, 10) || 0) + paymentAmount,
+            },
+            { transaction }
+        );
+
+        await transaction.commit();
+        return {
+            ...responseCodes.UPDATE_SUCCESS,
+            EM: 'Thanh toán đơn ký gửi thành công',
+            DT: { consignment },
+        };
+    } catch (error) {
+        await transaction.rollback();
+        logger.logError('Consignment payment service error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+/**
+ * Lấy lịch sử thanh toán của đơn ký gửi
+ * @param {string} consignmentId - ID đơn ký gửi
+ */
+const getConsignmentPaymentHistoryService = async (consignmentId) => {
+    try {
+        const transactions = await Transaction.findAll({
+            where: {
+                consignment_id: consignmentId,
+                type: 'receipt',
+                category: 'payment',
+                status: 'completed',
+            },
+            include: [
+                {
+                    model: Employee,
+                    as: 'employee',
+                    attributes: ['id', 'name', 'username'],
+                },
+            ],
+            order: [['create_at', 'DESC']],
+        });
+
+        return {
+            ...responseCodes.GET_DATA_SUCCESS,
+            DT: {
+                transactions,
+            },
+        };
+    } catch (error) {
+        logger.logError('Get consignment payment history error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
 module.exports = {
     createConsignmentService,
     getAllConsignmentService,
@@ -420,4 +565,6 @@ module.exports = {
     cancelConsignmentService,
     customerCancelConsignmentService,
     deleteConsignmentService,
+    confirmConsignmentPaymentService,
+    getConsignmentPaymentHistoryService,
 };

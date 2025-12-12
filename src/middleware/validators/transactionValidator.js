@@ -26,6 +26,7 @@ const validateWithdraw = [
 
 /**
  * Create Transaction Validation (Admin/Accountant)
+ * Chỉ cho phép nạp tiền (deposit) hoặc rút tiền (withdraw)
  */
 const validateCreateTransaction = [
     body('customer_id')
@@ -37,14 +38,14 @@ const validateCreateTransaction = [
     body('value')
         .notEmpty()
         .withMessage('Số tiền không được để trống')
-        .isFloat()
-        .withMessage('Số tiền phải là số'),
+        .isFloat({ min: 1 })
+        .withMessage('Số tiền phải là số lớn hơn 0'),
 
-    body('type')
+    body('category')
         .notEmpty()
         .withMessage('Loại giao dịch không được để trống')
-        .isIn(['deposit', 'withdraw', 'payment', 'refund'])
-        .withMessage('Loại giao dịch không hợp lệ'),
+        .isIn(['deposit', 'withdraw'])
+        .withMessage('Loại giao dịch phải là deposit hoặc withdraw'),
 
     body('content')
         .optional()

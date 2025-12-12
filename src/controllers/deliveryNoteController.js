@@ -6,6 +6,7 @@ const {
     updateDeliveryNoteService,
     cancelDeliveryNoteService,
     exportDeliveryNoteService,
+    payDeliveryNoteService,
 } = require('../services/deliveryNoteService');
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
 
@@ -60,6 +61,11 @@ const exportDeliveryNote = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
+const payDeliveryNote = async (req, res) => {
+    const result = await payDeliveryNoteService(req.user, req.params.id, req.body);
+    return handleServiceResponse(res, result);
+};
+
 module.exports = {
     createDeliveryNote,
     getAllDeliveryNote,
@@ -68,4 +74,5 @@ module.exports = {
     updateDeliveryNote,
     cancelDeliveryNote,
     exportDeliveryNote,
+    payDeliveryNote,
 };

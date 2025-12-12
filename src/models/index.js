@@ -14,4 +14,5 @@ module.exports = [
     require('./warehouse'),
     require('./parameter'),
     require('./orderWarehouseTracking'),
+    require('./orderReturn'),
 ];

@@ -5,6 +5,7 @@ const {
     applyDiscount,
     calculateOrderTotal,
 } = require('../utils/feeCalculator');
+const { ORDER_STATUS_VALUES, PAYMENT_STATUS_VALUES } = require('../constants/enums');
 
 module.exports = (sequelize) => {
     class Order extends Model {
@@ -56,6 +57,12 @@ module.exports = (sequelize) => {
                 foreignKey: 'order_id',
                 as: 'warehouseTrackings',
             });
+
+            // OrderReturn association
+            Order.hasMany(models.OrderReturn, {
+                foreignKey: 'order_id',
+                as: 'returns',
+            });
         }
     }
 
@@ -74,24 +81,9 @@ module.exports = (sequelize) => {
                 allowNull: true,
             },
             status: {
-                type: DataTypes.ENUM(
-                    'waiting_deposit',
-                    'deposited',
-                    'ordering',
-                    'ordered',
-                    'shop_shipping',
-                    'source_warehouse_received',       // NEW - Kho nguồn đã nhận (thay china_warehouse_received)
-                    'in_transit',                      // NEW - Đang trung chuyển qua kho trung gian
-                    'destination_warehouse_received',  // NEW - Kho đích đã nhận (thay vietnam_warehouse_received)
-                    'waiting_export',
-                    'exported',
-                    'cancelled',
-                    // Legacy statuses - keep for backward compatibility during migration
-                    'china_warehouse_received',        // DEPRECATED - use source_warehouse_received
-                    'vietnam_warehouse_received'       // DEPRECATED - use destination_warehouse_received
-                ),
+                type: DataTypes.ENUM(...ORDER_STATUS_VALUES),
                 allowNull: false,
-                comment: 'Trạng thái đơn hàng (đã cập nhật với 3 trạng thái mới)',
+                comment: 'Trạng thái đơn hàng',
             },
             commodity_money: {
                 type: DataTypes.DECIMAL(10, 2),
@@ -234,6 +226,28 @@ module.exports = (sequelize) => {
                 },
                 onDelete: 'SET NULL',
             },
+
+            // Payment status (independent from order status)
+            payment_status: {
+                type: DataTypes.ENUM(...PAYMENT_STATUS_VALUES),
+                allowNull: false,
+                defaultValue: 'unpaid',
+                comment: 'Trạng thái thanh toán - độc lập với trạng thái đơn hàng',
+            },
+
+            // Storage tracking fields
+            storage_days: {
+                type: DataTypes.INTEGER,
+                allowNull: false,
+                defaultValue: 0,
+                comment: 'Số ngày lưu kho tại kho hiện tại',
+            },
+            is_storage_warning: {
+                type: DataTypes.BOOLEAN,
+                allowNull: false,
+                defaultValue: false,
+                comment: 'Cảnh báo nếu lưu kho quá 15 ngày',
+            },
         },
         {
             timestamps: true,
@@ -244,6 +258,7 @@ module.exports = (sequelize) => {
             sequelize,
         }
     );
+    
     Order.beforeCreate(async (order, options) => {
         const Parameter = sequelize.models.Parameter;
         const Customer = sequelize.models.Customer;
@@ -305,7 +320,12 @@ module.exports = (sequelize) => {
         await History.create(
             {
                 order_id: order.id,
+                entity_type: 'order',
+                new_status: order.status,
                 status: order.status,
+                performed_by: 'customer',
+                action_time: new Date(),
+                note: `Tạo đơn hàng ${order.id}`,
             },
             { transaction: options.transaction }
         );
@@ -336,6 +356,17 @@ module.exports = (sequelize) => {
 
         order.outstanding_amount = Math.round(order.total_amount - (order.amount_paid || 0));
 
+        // Auto-update payment_status based on amount_paid
+        const amountPaid = order.amount_paid || 0;
+        const totalAmount = order.total_amount || 0;
+        if (amountPaid <= 0) {
+            order.payment_status = 'unpaid';
+        } else if (amountPaid >= totalAmount) {
+            order.payment_status = 'paid';
+        } else {
+            order.payment_status = 'partial_paid';
+        }
+
         const deposit = parseInt(
             (customer.deposit_rate / 100) * order.commodity_money * order.applicable_rate
         );
@@ -344,13 +375,27 @@ module.exports = (sequelize) => {
             order.status = 'waiting_deposit';
         }
         if (order._previousDataValues.status !== order.status) {
+            const Employee = sequelize.models.Employee;
             const employeeId = options.user?.id || null;
+            let employeeName = null;
+
+            if (employeeId) {
+                const employee = await Employee.findByPk(employeeId);
+                employeeName = employee?.name || null;
+            }
 
             await History.create(
                 {
                     order_id: order.id,
+                    entity_type: 'order',
+                    previous_status: order._previousDataValues.status,
+                    new_status: order.status,
                     status: order.status,
                     employee_id: employeeId,
+                    employee_name: employeeName,
+                    performed_by: employeeId ? 'employee' : 'system',
+                    action_time: new Date(),
+                    note: `Đơn hàng ${order.id} chuyển từ ${order._previousDataValues.status} sang ${order.status}`,
                 },
                 { transaction: options.transaction }
             );

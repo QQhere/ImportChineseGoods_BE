@@ -10,7 +10,8 @@ const Employee = sequelize.models.Employee;
 const Warehouse = sequelize.models.Warehouse;
 const Customer = sequelize.models.Customer;
 const responseCodes = require('../utils/responseTypes');
-const { refundTransactionService } = require('./transactionService');
+const { refundTransactionService, paymentTransactionService } = require('./transactionService');
+const Transaction = sequelize.models.Transaction;
 const { getProductByIdService } = require('./productService');
 const { Sequelize, Op } = require('sequelize');
 const logger = require('../config/logger');
@@ -725,6 +726,267 @@ const updateOrderSourceWarehouseService = async (user, orderId, warehouseId) => 
     }
 };
 
+const confirmOrderPaymentService = async (user, orderId, data) => {
+    const transaction = await sequelize.transaction();
+    try {
+        const order = await Order.findOne({
+            where: { id: orderId },
+            transaction
+        });
+
+        if (!order) {
+            await transaction.rollback();
+            return responseCodes.ORDER_NOT_FOUND;
+        }
+
+        const paymentAmount = parseInt(data.amount, 10);
+        if (paymentAmount <= 0) {
+            await transaction.rollback();
+            return {
+                EC: 1,
+                EM: 'Số tiền thanh toán phải lớn hơn 0',
+                status: 400
+            };
+        }
+
+        // Kiểm tra số tiền còn nợ
+        const outstandingAmount = parseInt(order.outstanding_amount, 10) || 0;
+        if (paymentAmount > outstandingAmount) {
+            await transaction.rollback();
+            return {
+                EC: 1,
+                EM: `Số tiền thanh toán (${paymentAmount}) vượt quá số tiền còn nợ (${outstandingAmount})`,
+                status: 400
+            };
+        }
+
+        const customer = await Customer.findOne({
+            where: { id: order.customer_id },
+            transaction
+        });
+
+        // Tính toán
+        const newAmountPaid = (parseInt(order.amount_paid, 10) || 0) + paymentAmount;
+        const totalAmount = parseInt(order.total_amount, 10) || 0;
+        const newBalance = parseInt(customer.balance, 10) - paymentAmount;
+
+        // Cho phép số dư âm (công nợ khách hàng) khi admin xác nhận thanh toán
+
+        // Xác định payment_status mới
+        let newPaymentStatus = 'partial_paid';
+        if (newAmountPaid >= totalAmount) {
+            newPaymentStatus = 'paid';
+        }
+
+        // Cập nhật order
+        await order.update({
+            amount_paid: newAmountPaid,
+            payment_status: newPaymentStatus
+        }, { transaction, user });
+
+        // Cập nhật số dư khách hàng
+        await customer.update({
+            balance: newBalance
+        }, { transaction });
+
+        // Tạo transaction record
+        await Transaction.create({
+            customer_id: order.customer_id,
+            employee_id: user.id,
+            value: paymentAmount,
+            balance_after: newBalance,
+            type: 'receipt',
+            category: 'payment',
+            content: data.content || `Thanh toán đơn hàng ${orderId}`,
+            status: 'completed',
+            order_id: orderId,
+            record_date: data.record_date || new Date(),
+            payment_method: data.payment_method || 'balance',
+            approved_by: user.id,
+            approved_at: new Date(),
+            notes: data.notes || null
+        }, { transaction });
+
+        await transaction.commit();
+
+        return {
+            ...responseCodes.UPDATE_SUCCESS,
+            DT: {
+                order: await Order.findOne({ where: { id: orderId } }),
+                payment: {
+                    amount: paymentAmount,
+                    newAmountPaid,
+                    newOutstanding: totalAmount - newAmountPaid,
+                    payment_status: newPaymentStatus
+                }
+            }
+        };
+    } catch (error) {
+        await transaction.rollback();
+        logger.logError('Confirm order payment error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+/**
+ * Tạo hoàn tiền cho đơn hàng
+ */
+const createOrderRefundService = async (user, orderId, data) => {
+    const transaction = await sequelize.transaction();
+    try {
+        const order = await Order.findOne({
+            where: { id: orderId },
+            transaction
+        });
+
+        if (!order) {
+            await transaction.rollback();
+            return responseCodes.ORDER_NOT_FOUND;
+        }
+
+        const refundAmount = parseInt(data.amount, 10);
+        if (refundAmount <= 0) {
+            await transaction.rollback();
+            return {
+                EC: 1,
+                EM: 'Số tiền hoàn phải lớn hơn 0',
+                status: 400
+            };
+        }
+
+        // Kiểm tra: refund_amount + số đã hoàn <= total_amount
+        const currentRefund = parseInt(order.refund_amount, 10) || 0;
+        const totalAmount = parseInt(order.total_amount, 10) || 0;
+        const maxRefund = totalAmount - currentRefund;
+
+        if (refundAmount > maxRefund) {
+            await transaction.rollback();
+            return {
+                EC: 1,
+                EM: `Số tiền hoàn (${refundAmount}) vượt quá số tiền có thể hoàn (${maxRefund})`,
+                status: 400
+            };
+        }
+
+        const customer = await Customer.findOne({
+            where: { id: order.customer_id },
+            transaction
+        });
+
+        // Tính toán
+        const newRefundAmount = currentRefund + refundAmount;
+        const newBalance = parseInt(customer.balance, 10) + refundAmount;
+
+        // Cập nhật order
+        await order.update({
+            refund_amount: newRefundAmount,
+            refund_status: newRefundAmount >= totalAmount ? 'refunded' : 'pending'
+        }, { transaction, user });
+
+        // Cập nhật số dư khách hàng
+        await customer.update({
+            balance: newBalance
+        }, { transaction });
+
+        // Tạo transaction record
+        await Transaction.create({
+            customer_id: order.customer_id,
+            employee_id: user.id,
+            value: refundAmount,
+            balance_after: newBalance,
+            type: 'payment',
+            category: 'refund',
+            content: data.content || `Hoàn tiền đơn hàng ${orderId}: ${data.reason || ''}`,
+            status: 'completed',
+            order_id: orderId,
+            record_date: data.record_date || new Date(),
+            payment_method: 'balance',
+            approved_by: user.id,
+            approved_at: new Date(),
+            notes: data.notes || null
+        }, { transaction });
+
+        await transaction.commit();
+
+        return {
+            ...responseCodes.UPDATE_SUCCESS,
+            DT: {
+                order: await Order.findOne({ where: { id: orderId } }),
+                refund: {
+                    amount: refundAmount,
+                    totalRefunded: newRefundAmount,
+                    refund_status: newRefundAmount >= totalAmount ? 'refunded' : 'pending'
+                }
+            }
+        };
+    } catch (error) {
+        await transaction.rollback();
+        logger.logError('Create order refund error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const getOrderPaymentHistoryService = async (orderId) => {
+    try {
+        const transactions = await Transaction.findAll({
+            where: {
+                order_id: orderId,
+                type: 'receipt',
+                category: 'payment',
+                status: 'completed'
+            },
+            include: [{
+                model: Employee,
+                as: 'employee',
+                attributes: ['id', 'name', 'username']
+            }],
+            order: [['create_at', 'DESC']]
+        });
+
+        return {
+            ...responseCodes.GET_DATA_SUCCESS,
+            DT: {
+                transactions
+            }
+        };
+    } catch (error) {
+        logger.logError('Get payment history error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+/**
+ * Lấy lịch sử hoàn tiền của đơn hàng
+ */
+const getOrderRefundHistoryService = async (orderId) => {
+    try {
+        const transactions = await Transaction.findAll({
+            where: {
+                order_id: orderId,
+                type: 'payment',
+                category: 'refund',
+                status: 'completed'
+            },
+            include: [{
+                model: Employee,
+                as: 'employee',
+                attributes: ['id', 'name', 'username']
+            }],
+            order: [['create_at', 'DESC']]
+        });
+
+        return {
+            ...responseCodes.GET_DATA_SUCCESS,
+            DT: {
+                transactions
+            }
+        };
+    } catch (error) {
+        logger.logError('Get refund history error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
 module.exports = {
     createOrderService,
     getAllOrderService,
@@ -739,4 +1001,8 @@ module.exports = {
     assignBOLService,
     cancelOrderService,
     customerCancelOrderService,
+    confirmOrderPaymentService,
+    createOrderRefundService,
+    getOrderPaymentHistoryService,
+    getOrderRefundHistoryService,
 };

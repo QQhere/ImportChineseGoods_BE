@@ -1,4 +1,5 @@
 const { Model, DataTypes } = require('sequelize');
+const { COMPLAINT_TYPE_VALUES, COMPLAINT_STATUS_VALUES } = require('../constants/enums');
 
 module.exports = (sequelize) => {
     class Complaint extends Model {
@@ -78,20 +79,11 @@ module.exports = (sequelize) => {
                 onDelete: 'SET NULL',
             },
             type: {
-                type: DataTypes.ENUM(
-                    'incorrect_deduction',
-                    'delayed_order_processing',
-                    'poor_staff_attitude',
-                    'damaged_item',
-                    'refund_not_received',
-                    'incorrect_order_amount',
-                    'wrong_item',
-                    'missing_item'
-                ),
+                type: DataTypes.ENUM(...COMPLAINT_TYPE_VALUES),
                 allowNull: false,
             },
             status: {
-                type: DataTypes.ENUM('pending', 'processing', 'completed', 'cancelled'),
+                type: DataTypes.ENUM(...COMPLAINT_STATUS_VALUES),
                 allowNull: false,
             },
             note: {
@@ -114,19 +106,21 @@ module.exports = (sequelize) => {
         await History.create({
             complaint_id: complaint.id,
             status: complaint.status,
-        });
+            entity_type: 'complaint',
+        }, { transaction: options.transaction });
     });
 
     Complaint.afterUpdate(async (complaint, options) => {
         const History = sequelize.models.History;
         if (complaint._previousDataValues.status !== complaint.status) {
-            const employeeId = options.user.id || complaint.employee_id || null;
+            const employeeId = options.user?.id || complaint.employee_id || null;
 
             await History.create({
                 complaint_id: complaint.id,
                 status: complaint.status,
                 employee_id: employeeId,
-            });
+                entity_type: 'complaint',
+            }, { transaction: options.transaction });
         }
     });
 

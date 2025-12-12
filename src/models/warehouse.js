@@ -1,4 +1,5 @@
 const { Model, DataTypes } = require('sequelize');
+const { WAREHOUSE_REGION_VALUES, WAREHOUSE_TYPE_VALUES } = require('../constants/enums');
 
 module.exports = (sequelize) => {
     class Warehouse extends Model {
@@ -71,12 +72,12 @@ module.exports = (sequelize) => {
                 comment: 'Địa chỉ kho',
             },
             region: {
-                type: DataTypes.ENUM('china', 'vietnam'),
+                type: DataTypes.ENUM(...WAREHOUSE_REGION_VALUES),
                 allowNull: false,
                 comment: 'Khu vực: china (Trung Quốc) hoặc vietnam (Việt Nam)',
             },
             type: {
-                type: DataTypes.ENUM('source', 'destination'),
+                type: DataTypes.ENUM(...WAREHOUSE_TYPE_VALUES),
                 allowNull: false,
                 comment: 'Loại kho: source (kho nguồn) hoặc destination (kho đích)',
             },

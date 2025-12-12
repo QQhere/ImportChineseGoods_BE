@@ -1,4 +1,5 @@
 const { Model, DataTypes } = require('sequelize');
+const { EMPLOYEE_ROLE_VALUES } = require('../constants/enums');
 
 module.exports = (sequelize) => {
     class Employee extends Model {
@@ -53,7 +54,7 @@ module.exports = (sequelize) => {
                 defaultValue: true,
             },
             role: {
-                type: DataTypes.ENUM('admin', 'accountant', 'sales', 'order', 'warehouse'),
+                type: DataTypes.ENUM(...EMPLOYEE_ROLE_VALUES),
                 allowNull: false,
             },
             avatar: {

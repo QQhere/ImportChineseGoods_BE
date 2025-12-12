@@ -13,6 +13,10 @@ const {
     approveOrder,
     updateOrderDestinationWarehouse,
     updateOrderSourceWarehouse,
+    confirmOrderPayment,
+    createOrderRefund,
+    getOrderPaymentHistory,
+    getOrderRefundHistory,
 } = require('../../controllers/orderController');
 const checkRole = require('../../middleware/checkRole');
 const {
@@ -65,6 +69,35 @@ router.patch(
     checkRole('exclude', ['customer', 'warehouse']),
     validateUpdateOrder,
     updateOrder
+);
+
+// Payment & Refund APIs
+// Xác nhận thanh toán đơn hàng
+router.post(
+    '/:id/confirm-payment',
+    checkRole('include', ['admin', 'accountant']),
+    confirmOrderPayment
+);
+
+// Tạo hoàn tiền cho đơn hàng
+router.post(
+    '/:id/refund',
+    checkRole('include', ['admin', 'accountant']),
+    createOrderRefund
+);
+
+// Lấy lịch sử thanh toán của đơn hàng
+router.get(
+    '/:id/payment-history',
+    checkRole('exclude', ['warehouse']),
+    getOrderPaymentHistory
+);
+
+// Lấy lịch sử hoàn tiền của đơn hàng
+router.get(
+    '/:id/refund-history',
+    checkRole('exclude', ['warehouse']),
+    getOrderRefundHistory
 );
 
 module.exports = router;

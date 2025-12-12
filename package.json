@@ -36,6 +36,7 @@
         "moment-timezone": "^0.5.46",
         "mysql": "^2.18.1",
         "mysql2": "^3.11.3",
+        "node-cron": "^4.2.1",
         "redis": "^4.7.0",
         "sequelize": "^6.37.4",
         "winston": "^3.18.3",
