@@ -51,9 +51,9 @@ const createOrderService = async (customerId, data) => {
         data.commodity_money =
             data.products && Array.isArray(data.products)
                 ? data.products.reduce(
-                    (total, product) => total + product.price * product.quantity,
-                    0
-                )
+                      (total, product) => total + product.price * product.quantity,
+                      0
+                  )
                 : 0;
 
         // Xử lý destination_warehouse_id
@@ -731,7 +731,7 @@ const confirmOrderPaymentService = async (user, orderId, data) => {
     try {
         const order = await Order.findOne({
             where: { id: orderId },
-            transaction
+            transaction,
         });
 
         if (!order) {
@@ -745,7 +745,7 @@ const confirmOrderPaymentService = async (user, orderId, data) => {
             return {
                 EC: 1,
                 EM: 'Số tiền thanh toán phải lớn hơn 0',
-                status: 400
+                status: 400,
             };
         }
 
@@ -756,13 +756,13 @@ const confirmOrderPaymentService = async (user, orderId, data) => {
             return {
                 EC: 1,
                 EM: `Số tiền thanh toán (${paymentAmount}) vượt quá số tiền còn nợ (${outstandingAmount})`,
-                status: 400
+                status: 400,
             };
         }
 
         const customer = await Customer.findOne({
             where: { id: order.customer_id },
-            transaction
+            transaction,
         });
 
         // Tính toán
@@ -779,33 +779,42 @@ const confirmOrderPaymentService = async (user, orderId, data) => {
         }
 
         // Cập nhật order
-        await order.update({
-            amount_paid: newAmountPaid,
-            payment_status: newPaymentStatus
-        }, { transaction, user });
+        await order.update(
+            {
+                amount_paid: newAmountPaid,
+                payment_status: newPaymentStatus,
+            },
+            { transaction, user }
+        );
 
         // Cập nhật số dư khách hàng
-        await customer.update({
-            balance: newBalance
-        }, { transaction });
+        await customer.update(
+            {
+                balance: newBalance,
+            },
+            { transaction }
+        );
 
         // Tạo transaction record
-        await Transaction.create({
-            customer_id: order.customer_id,
-            employee_id: user.id,
-            value: paymentAmount,
-            balance_after: newBalance,
-            type: 'receipt',
-            category: 'payment',
-            content: data.content || `Thanh toán đơn hàng ${orderId}`,
-            status: 'completed',
-            order_id: orderId,
-            record_date: data.record_date || new Date(),
-            payment_method: data.payment_method || 'balance',
-            approved_by: user.id,
-            approved_at: new Date(),
-            notes: data.notes || null
-        }, { transaction });
+        await Transaction.create(
+            {
+                customer_id: order.customer_id,
+                employee_id: user.id,
+                value: paymentAmount,
+                balance_after: newBalance,
+                type: 'receipt',
+                category: 'payment',
+                content: data.content || `Thanh toán đơn hàng ${orderId}`,
+                status: 'completed',
+                order_id: orderId,
+                record_date: data.record_date || new Date(),
+                payment_method: data.payment_method || 'balance',
+                approved_by: user.id,
+                approved_at: new Date(),
+                notes: data.notes || null,
+            },
+            { transaction }
+        );
 
         await transaction.commit();
 
@@ -817,9 +826,9 @@ const confirmOrderPaymentService = async (user, orderId, data) => {
                     amount: paymentAmount,
                     newAmountPaid,
                     newOutstanding: totalAmount - newAmountPaid,
-                    payment_status: newPaymentStatus
-                }
-            }
+                    payment_status: newPaymentStatus,
+                },
+            },
         };
     } catch (error) {
         await transaction.rollback();
@@ -836,7 +845,7 @@ const createOrderRefundService = async (user, orderId, data) => {
     try {
         const order = await Order.findOne({
             where: { id: orderId },
-            transaction
+            transaction,
         });
 
         if (!order) {
@@ -850,7 +859,7 @@ const createOrderRefundService = async (user, orderId, data) => {
             return {
                 EC: 1,
                 EM: 'Số tiền hoàn phải lớn hơn 0',
-                status: 400
+                status: 400,
             };
         }
 
@@ -864,13 +873,13 @@ const createOrderRefundService = async (user, orderId, data) => {
             return {
                 EC: 1,
                 EM: `Số tiền hoàn (${refundAmount}) vượt quá số tiền có thể hoàn (${maxRefund})`,
-                status: 400
+                status: 400,
             };
         }
 
         const customer = await Customer.findOne({
             where: { id: order.customer_id },
-            transaction
+            transaction,
         });
 
         // Tính toán
@@ -878,33 +887,42 @@ const createOrderRefundService = async (user, orderId, data) => {
         const newBalance = parseInt(customer.balance, 10) + refundAmount;
 
         // Cập nhật order
-        await order.update({
-            refund_amount: newRefundAmount,
-            refund_status: newRefundAmount >= totalAmount ? 'refunded' : 'pending'
-        }, { transaction, user });
+        await order.update(
+            {
+                refund_amount: newRefundAmount,
+                refund_status: newRefundAmount >= totalAmount ? 'refunded' : 'pending',
+            },
+            { transaction, user }
+        );
 
         // Cập nhật số dư khách hàng
-        await customer.update({
-            balance: newBalance
-        }, { transaction });
+        await customer.update(
+            {
+                balance: newBalance,
+            },
+            { transaction }
+        );
 
         // Tạo transaction record
-        await Transaction.create({
-            customer_id: order.customer_id,
-            employee_id: user.id,
-            value: refundAmount,
-            balance_after: newBalance,
-            type: 'payment',
-            category: 'refund',
-            content: data.content || `Hoàn tiền đơn hàng ${orderId}: ${data.reason || ''}`,
-            status: 'completed',
-            order_id: orderId,
-            record_date: data.record_date || new Date(),
-            payment_method: 'balance',
-            approved_by: user.id,
-            approved_at: new Date(),
-            notes: data.notes || null
-        }, { transaction });
+        await Transaction.create(
+            {
+                customer_id: order.customer_id,
+                employee_id: user.id,
+                value: refundAmount,
+                balance_after: newBalance,
+                type: 'payment',
+                category: 'refund',
+                content: data.content || `Hoàn tiền đơn hàng ${orderId}: ${data.reason || ''}`,
+                status: 'completed',
+                order_id: orderId,
+                record_date: data.record_date || new Date(),
+                payment_method: 'balance',
+                approved_by: user.id,
+                approved_at: new Date(),
+                notes: data.notes || null,
+            },
+            { transaction }
+        );
 
         await transaction.commit();
 
@@ -915,9 +933,9 @@ const createOrderRefundService = async (user, orderId, data) => {
                 refund: {
                     amount: refundAmount,
                     totalRefunded: newRefundAmount,
-                    refund_status: newRefundAmount >= totalAmount ? 'refunded' : 'pending'
-                }
-            }
+                    refund_status: newRefundAmount >= totalAmount ? 'refunded' : 'pending',
+                },
+            },
         };
     } catch (error) {
         await transaction.rollback();
@@ -933,21 +951,23 @@ const getOrderPaymentHistoryService = async (orderId) => {
                 order_id: orderId,
                 type: 'receipt',
                 category: 'payment',
-                status: 'completed'
+                status: 'completed',
             },
-            include: [{
-                model: Employee,
-                as: 'employee',
-                attributes: ['id', 'name', 'username']
-            }],
-            order: [['create_at', 'DESC']]
+            include: [
+                {
+                    model: Employee,
+                    as: 'employee',
+                    attributes: ['id', 'name', 'username'],
+                },
+            ],
+            order: [['create_at', 'DESC']],
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
             DT: {
-                transactions
-            }
+                transactions,
+            },
         };
     } catch (error) {
         logger.logError('Get payment history error', error);
@@ -965,21 +985,23 @@ const getOrderRefundHistoryService = async (orderId) => {
                 order_id: orderId,
                 type: 'payment',
                 category: 'refund',
-                status: 'completed'
+                status: 'completed',
             },
-            include: [{
-                model: Employee,
-                as: 'employee',
-                attributes: ['id', 'name', 'username']
-            }],
-            order: [['create_at', 'DESC']]
+            include: [
+                {
+                    model: Employee,
+                    as: 'employee',
+                    attributes: ['id', 'name', 'username'],
+                },
+            ],
+            order: [['create_at', 'DESC']],
         });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
             DT: {
-                transactions
-            }
+                transactions,
+            },
         };
     } catch (error) {
         logger.logError('Get refund history error', error);

@@ -9,10 +9,7 @@ const { validate } = require('./authValidator');
  * Create Complaint Validation
  */
 const validateCreateComplaint = [
-    body('order_id')
-        .optional({ values: 'null' })
-        .isString()
-        .withMessage('Order ID phải là chuỗi'),
+    body('order_id').optional({ values: 'null' }).isString().withMessage('Order ID phải là chuỗi'),
 
     body('consignment_id')
         .optional({ values: 'null' })

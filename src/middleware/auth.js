@@ -1,7 +1,8 @@
 require('dotenv').config();
 const jwt = require('jsonwebtoken');
+const authorizationService = require('../services/authorizationService');
 
-const auth = (req, res, next) => {
+const auth = async (req, res, next) => {
     const whiteLists = ['/', '/customer/login', '/customer/register', '/employee/login'];
 
     if (whiteLists.includes(req.path)) {
@@ -25,7 +26,7 @@ const auth = (req, res, next) => {
     }
 
     // Verify token
-    jwt.verify(token, process.env.JWT_SECRET, (err, user) => {
+    jwt.verify(token, process.env.JWT_SECRET, async (err, user) => {
         if (err) {
             return res.status(403).json({
                 EC: -1,
@@ -34,6 +35,25 @@ const auth = (req, res, next) => {
             });
         }
         req.user = user;
+
+        // Xác định userType dựa trên có role hay không
+        // Employee có role, customer không có role
+        if (user.role) {
+            req.user.userType = 'employee';
+            // Load permissions cho employee dạng map { "orders.view": true, ... }
+            try {
+                req.user.permissions = await authorizationService.getEffectivePermissionsMap(
+                    user.id,
+                    user.role
+                );
+            } catch (error) {
+                console.error('Error loading permissions:', error);
+                req.user.permissions = {};
+            }
+        } else {
+            req.user.userType = 'customer';
+        }
+
         next();
     });
 };

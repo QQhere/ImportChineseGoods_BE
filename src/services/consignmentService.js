@@ -61,7 +61,9 @@ const createConsignmentService = async (customerId, data, transaction) => {
                 transaction: managedTransaction,
             });
             if (!warehouse) {
-                if (isManagedTransaction) await managedTransaction.rollback();
+                if (isManagedTransaction) {
+                    await managedTransaction.rollback();
+                }
                 return {
                     EC: 1,
                     EM: 'Kho đích không tồn tại',
@@ -69,7 +71,9 @@ const createConsignmentService = async (customerId, data, transaction) => {
                 };
             }
             if (!warehouse.is_active) {
-                if (isManagedTransaction) await managedTransaction.rollback();
+                if (isManagedTransaction) {
+                    await managedTransaction.rollback();
+                }
                 return {
                     EC: 1,
                     EM: `Kho "${warehouse.name}" hiện không hoạt động`,
@@ -77,7 +81,9 @@ const createConsignmentService = async (customerId, data, transaction) => {
                 };
             }
             if (warehouse.type !== 'destination') {
-                if (isManagedTransaction) await managedTransaction.rollback();
+                if (isManagedTransaction) {
+                    await managedTransaction.rollback();
+                }
                 return {
                     EC: 1,
                     EM: `Kho "${warehouse.name}" không phải là kho đích (destination)`,
@@ -144,7 +150,7 @@ const getAllConsignmentService = async (page, pageSize) => {
             order: [['update_at', 'DESC']],
             limit: pageSize,
             offset: (page - 1) * pageSize,
-                    });
+        });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
@@ -169,7 +175,7 @@ const getConsignmentByCustomerIdService = async (customerId, page, pageSize) => 
             limit,
             offset,
             include: [{ model: BOL, as: 'bol', attributes: ['bol_code'] }],
-                    });
+        });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,
@@ -300,7 +306,7 @@ const queryConsignmentService = async (user, query, page, pageSize) => {
                     include: [{ model: Employee, as: 'employee', attributes: ['name'] }],
                 },
             ],
-                    });
+        });
 
         return {
             ...responseCodes.GET_DATA_SUCCESS,

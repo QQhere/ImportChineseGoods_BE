@@ -16,7 +16,7 @@ const logger = require('../config/logger');
 const getStorageWarningDays = async () => {
     try {
         const parameter = await Parameter.findOne({
-            where: { type: 'storage_warning_days' }
+            where: { type: 'storage_warning_days' },
         });
         return parameter ? parseInt(parameter.value, 10) : 15;
     } catch (error) {
@@ -33,7 +33,7 @@ const updateStorageDaysService = async () => {
     try {
         // Gọi stored procedure
         const result = await sequelize.query('CALL sp_update_storage_days()', {
-            type: QueryTypes.RAW
+            type: QueryTypes.RAW,
         });
 
         logger.logInfo('Storage days updated', result);
@@ -42,8 +42,8 @@ const updateStorageDaysService = async () => {
             ...responseCodes.UPDATE_SUCCESS,
             DT: {
                 message: 'Storage days updated successfully',
-                result: result
-            }
+                result: result,
+            },
         };
     } catch (error) {
         logger.logError('Update storage days error', error);
@@ -62,8 +62,8 @@ const getStorageWarningOrdersService = async (query) => {
         const conditions = {
             is_storage_warning: true,
             status: {
-                [Op.notIn]: ['exported', 'cancelled']
-            }
+                [Op.notIn]: ['exported', 'cancelled'],
+            },
         };
 
         // Filter theo warehouse
@@ -74,7 +74,7 @@ const getStorageWarningOrdersService = async (query) => {
         // Filter theo số ngày tối thiểu
         if (query.min_days) {
             conditions.storage_days = {
-                [Op.gte]: parseInt(query.min_days, 10)
+                [Op.gte]: parseInt(query.min_days, 10),
             };
         }
 
@@ -84,17 +84,17 @@ const getStorageWarningOrdersService = async (query) => {
                 {
                     model: Customer,
                     as: 'customer',
-                    attributes: ['id', 'name', 'phone', 'email']
+                    attributes: ['id', 'name', 'phone', 'email'],
                 },
                 {
                     model: Warehouse,
                     as: 'currentWarehouse',
-                    attributes: ['id', 'name', 'address', 'type']
-                }
+                    attributes: ['id', 'name', 'address', 'type'],
+                },
             ],
             order: [['storage_days', 'DESC']],
             offset: (page - 1) * pageSize,
-            limit: pageSize
+            limit: pageSize,
         });
 
         // Lấy số ngày cảnh báo hiện tại
@@ -104,8 +104,8 @@ const getStorageWarningOrdersService = async (query) => {
             ...responseCodes.GET_DATA_SUCCESS,
             DT: {
                 orders,
-                warningThreshold: warningDays
-            }
+                warningThreshold: warningDays,
+            },
         };
     } catch (error) {
         logger.logError('Get storage warning orders error', error);
@@ -124,36 +124,41 @@ const getStorageStatisticsService = async () => {
         const warningCount = await Order.count({
             where: {
                 is_storage_warning: true,
-                status: { [Op.notIn]: ['exported', 'cancelled'] }
-            }
+                status: { [Op.notIn]: ['exported', 'cancelled'] },
+            },
         });
 
         // Số đơn theo khoảng ngày lưu kho
         const storageBuckets = await Order.findAll({
             attributes: [
-                [sequelize.literal(`
+                [
+                    sequelize.literal(`
                     CASE
                         WHEN storage_days <= 7 THEN '0-7 ngày'
                         WHEN storage_days <= 15 THEN '8-15 ngày'
                         WHEN storage_days <= 30 THEN '16-30 ngày'
                         ELSE '>30 ngày'
                     END
-                `), 'bucket'],
-                [sequelize.fn('COUNT', sequelize.col('id')), 'count']
+                `),
+                    'bucket',
+                ],
+                [sequelize.fn('COUNT', sequelize.col('id')), 'count'],
             ],
             where: {
                 status: { [Op.notIn]: ['exported', 'cancelled'] },
-                current_warehouse_id: { [Op.ne]: null }
+                current_warehouse_id: { [Op.ne]: null },
             },
-            group: [sequelize.literal(`
+            group: [
+                sequelize.literal(`
                 CASE
                     WHEN storage_days <= 7 THEN '0-7 ngày'
                     WHEN storage_days <= 15 THEN '8-15 ngày'
                     WHEN storage_days <= 30 THEN '16-30 ngày'
                     ELSE '>30 ngày'
                 END
-            `)],
-            raw: true
+            `),
+            ],
+            raw: true,
         });
 
         // Thống kê theo kho
@@ -161,22 +166,30 @@ const getStorageStatisticsService = async () => {
             attributes: [
                 'current_warehouse_id',
                 [sequelize.fn('COUNT', sequelize.col('Order.id')), 'total'],
-                [sequelize.fn('SUM', sequelize.literal('CASE WHEN is_storage_warning = 1 THEN 1 ELSE 0 END')), 'warning_count'],
+                [
+                    sequelize.fn(
+                        'SUM',
+                        sequelize.literal('CASE WHEN is_storage_warning = 1 THEN 1 ELSE 0 END')
+                    ),
+                    'warning_count',
+                ],
                 [sequelize.fn('AVG', sequelize.col('storage_days')), 'avg_days'],
-                [sequelize.fn('MAX', sequelize.col('storage_days')), 'max_days']
+                [sequelize.fn('MAX', sequelize.col('storage_days')), 'max_days'],
             ],
-            include: [{
-                model: Warehouse,
-                as: 'currentWarehouse',
-                attributes: ['id', 'name']
-            }],
+            include: [
+                {
+                    model: Warehouse,
+                    as: 'currentWarehouse',
+                    attributes: ['id', 'name'],
+                },
+            ],
             where: {
                 status: { [Op.notIn]: ['exported', 'cancelled'] },
-                current_warehouse_id: { [Op.ne]: null }
+                current_warehouse_id: { [Op.ne]: null },
             },
             group: ['current_warehouse_id'],
             raw: true,
-            nest: true
+            nest: true,
         });
 
         return {
@@ -185,8 +198,8 @@ const getStorageStatisticsService = async () => {
                 warningThreshold: warningDays,
                 totalWarning: warningCount,
                 storageBuckets,
-                byWarehouse
-            }
+                byWarehouse,
+            },
         };
     } catch (error) {
         logger.logError('Get storage statistics error', error);
@@ -202,7 +215,7 @@ const updateOrderStorageDaysService = async (orderId) => {
     try {
         const order = await Order.findOne({
             where: { id: orderId },
-            transaction: dbTransaction
+            transaction: dbTransaction,
         });
 
         if (!order) {
@@ -215,10 +228,10 @@ const updateOrderStorageDaysService = async (orderId) => {
             where: {
                 order_id: orderId,
                 action: 'received',
-                is_current: true
+                is_current: true,
             },
             order: [['action_time', 'DESC']],
-            transaction: dbTransaction
+            transaction: dbTransaction,
         });
 
         if (!tracking) {
@@ -227,8 +240,8 @@ const updateOrderStorageDaysService = async (orderId) => {
                 ...responseCodes.UPDATE_SUCCESS,
                 DT: {
                     message: 'No warehouse tracking found, storage_days unchanged',
-                    order
-                }
+                    order,
+                },
             };
         }
 
@@ -242,10 +255,13 @@ const updateOrderStorageDaysService = async (orderId) => {
         const warningDays = await getStorageWarningDays();
 
         // Cập nhật order
-        await order.update({
-            storage_days: diffDays,
-            is_storage_warning: diffDays > warningDays
-        }, { transaction: dbTransaction });
+        await order.update(
+            {
+                storage_days: diffDays,
+                is_storage_warning: diffDays > warningDays,
+            },
+            { transaction: dbTransaction }
+        );
 
         await dbTransaction.commit();
 
@@ -254,8 +270,8 @@ const updateOrderStorageDaysService = async (orderId) => {
             DT: {
                 order,
                 storage_days: diffDays,
-                is_storage_warning: diffDays > warningDays
-            }
+                is_storage_warning: diffDays > warningDays,
+            },
         };
     } catch (error) {
         await dbTransaction.rollback();
@@ -269,5 +285,5 @@ module.exports = {
     updateStorageDaysService,
     getStorageWarningOrdersService,
     getStorageStatisticsService,
-    updateOrderStorageDaysService
+    updateOrderStorageDaysService,
 };

@@ -172,7 +172,7 @@ const refundTransactionService = async (data, dbTransaction) => {
         data.type = 'payment';
         data.category = 'refund';
         data.status = 'completed';
-        data.payment_method = 'balance'
+        data.payment_method = 'balance';
 
         await Transaction.create(data, { dbTransaction });
         await customer.update({ balance: data.balance_after }, { dbTransaction });
@@ -194,7 +194,7 @@ const compensationTransactionService = async (data, dbTransaction) => {
         data.type = 'payment';
         data.category = 'compensation';
         data.status = 'completed';
-        data.payment_method = 'balance'
+        data.payment_method = 'balance';
 
         await Transaction.create(data, { dbTransaction });
         await customer.update({ balance: data.balance_after }, { dbTransaction });
@@ -511,10 +511,7 @@ const updateRecordDateService = async (user, id, recordDate) => {
             return responseCodes.NOT_FOUND;
         }
 
-        await transaction.update(
-            { record_date: recordDate },
-            { dbTransaction }
-        );
+        await transaction.update({ record_date: recordDate }, { dbTransaction });
 
         await dbTransaction.commit();
         return {
@@ -553,20 +550,22 @@ const getRevenueReportService = async (query) => {
         }
 
         // Tính tổng thu (receipt) - đây là doanh thu
-        const totalReceipt = await Transaction.sum('value', {
-            where: {
-                ...conditions,
-                type: 'receipt',
-            },
-        }) || 0;
+        const totalReceipt =
+            (await Transaction.sum('value', {
+                where: {
+                    ...conditions,
+                    type: 'receipt',
+                },
+            })) || 0;
 
         // Tính tổng chi (payment)
-        const totalPayment = await Transaction.sum('value', {
-            where: {
-                ...conditions,
-                type: 'payment',
-            },
-        }) || 0;
+        const totalPayment =
+            (await Transaction.sum('value', {
+                where: {
+                    ...conditions,
+                    type: 'payment',
+                },
+            })) || 0;
 
         // Thống kê theo category
         const byCategory = await Transaction.findAll({

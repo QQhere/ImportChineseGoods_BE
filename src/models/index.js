@@ -15,4 +15,6 @@ module.exports = [
     require('./parameter'),
     require('./orderWarehouseTracking'),
     require('./orderReturn'),
+    require('./rolePermission'),
+    require('./employeePermission'),
 ];

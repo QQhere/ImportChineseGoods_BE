@@ -16,6 +16,10 @@ module.exports = (sequelize) => {
                 foreignKey: 'employee_id',
                 as: 'transactions',
             });
+            Employee.hasOne(models.EmployeePermission, {
+                foreignKey: 'employee_id',
+                as: 'customPermissions',
+            });
         }
     }
 

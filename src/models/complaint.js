@@ -103,11 +103,14 @@ module.exports = (sequelize) => {
 
     Complaint.afterCreate(async (complaint, options) => {
         const History = sequelize.models.History;
-        await History.create({
-            complaint_id: complaint.id,
-            status: complaint.status,
-            entity_type: 'complaint',
-        }, { transaction: options.transaction });
+        await History.create(
+            {
+                complaint_id: complaint.id,
+                status: complaint.status,
+                entity_type: 'complaint',
+            },
+            { transaction: options.transaction }
+        );
     });
 
     Complaint.afterUpdate(async (complaint, options) => {
@@ -115,12 +118,15 @@ module.exports = (sequelize) => {
         if (complaint._previousDataValues.status !== complaint.status) {
             const employeeId = options.user?.id || complaint.employee_id || null;
 
-            await History.create({
-                complaint_id: complaint.id,
-                status: complaint.status,
-                employee_id: employeeId,
-                entity_type: 'complaint',
-            }, { transaction: options.transaction });
+            await History.create(
+                {
+                    complaint_id: complaint.id,
+                    status: complaint.status,
+                    employee_id: employeeId,
+                    entity_type: 'complaint',
+                },
+                { transaction: options.transaction }
+            );
         }
     });
 

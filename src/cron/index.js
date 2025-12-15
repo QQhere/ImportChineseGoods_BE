@@ -18,5 +18,5 @@ const startAllCronJobs = () => {
 };
 
 module.exports = {
-    startAllCronJobs
+    startAllCronJobs,
 };

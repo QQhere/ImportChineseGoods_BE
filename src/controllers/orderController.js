@@ -108,7 +108,11 @@ const updateOrderDestinationWarehouse = async (req, res) => {
         return badRequestResponse(res, 'Thiếu thông tin bắt buộc: warehouse_id');
     }
 
-    const result = await updateOrderDestinationWarehouseService(req.user, req.params.id, warehouse_id);
+    const result = await updateOrderDestinationWarehouseService(
+        req.user,
+        req.params.id,
+        warehouse_id
+    );
     return handleServiceResponse(res, result);
 };
 
@@ -139,7 +143,7 @@ const confirmOrderPayment = async (req, res) => {
         payment_method,
         record_date,
         content,
-        notes
+        notes,
     });
     return handleServiceResponse(res, result);
 };
@@ -160,7 +164,7 @@ const createOrderRefund = async (req, res) => {
         reason,
         record_date,
         content,
-        notes
+        notes,
     });
     return handleServiceResponse(res, result);
 };

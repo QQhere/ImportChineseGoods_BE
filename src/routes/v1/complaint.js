@@ -13,6 +13,8 @@ const {
     completeComplaint,
 } = require('../../controllers/complaintController');
 const checkRole = require('../../middleware/checkRole');
+const { checkPermission } = require('../../middleware/checkPermission');
+const { PERMISSIONS } = require('../../constants/permissions');
 const {
     validateCreateComplaint,
     validateUpdateComplaint,
@@ -21,40 +23,47 @@ const {
 
 const router = express.Router(); // /v1/api
 
-router.get(
-    '/',
-    checkRole('exclude', ['customer', 'warehouse']),
-    validatePagination,
-    getAllComplaint
-);
+// Employee: xem tất cả khiếu nại - cần quyền complaints.view
+router.get('/', checkPermission(PERMISSIONS.COMPLAINTS.VIEW), validatePagination, getAllComplaint);
+// Employee: tìm kiếm khiếu nại - cần quyền complaints.view
 router.get(
     '/query',
-    checkRole('exclude', ['customer', 'warehouse']),
+    checkPermission(PERMISSIONS.COMPLAINTS.VIEW),
     validatePagination,
     queryComplaint
 );
+// Customer: tạo khiếu nại mới
 router.post('/new', checkRole('include', ['customer']), validateCreateComplaint, createComplaint);
+// Customer: xem khiếu nại của mình
 router.get(
     '/customer',
     checkRole('include', ['customer']),
     validatePagination,
     getComplaintsByCustomerId
 );
-router.patch('/confirm/:id', checkRole('exclude', ['customer', 'warehouse']), confirmProcess);
-router.patch('/complete/:id', checkRole('exclude', ['customer', 'warehouse']), completeComplaint);
+// Employee: xác nhận xử lý khiếu nại - cần quyền complaints.edit
+router.patch('/confirm/:id', checkPermission(PERMISSIONS.COMPLAINTS.EDIT), confirmProcess);
+// Employee: hoàn thành khiếu nại - cần quyền complaints.edit
+router.patch('/complete/:id', checkPermission(PERMISSIONS.COMPLAINTS.EDIT), completeComplaint);
+// Employee: cập nhật khiếu nại - cần quyền complaints.edit
 router.patch(
     '/:id',
-    checkRole('exclude', ['customer', 'warehouse']),
+    checkPermission(PERMISSIONS.COMPLAINTS.EDIT),
     validateUpdateComplaint,
     updateComplaint
 );
-router.patch('/cancel/:id', checkRole('exclude', ['warehouse']), deleteComplaint);
+// Hủy khiếu nại - cần quyền complaints.delete
+router.patch('/cancel/:id', checkPermission(PERMISSIONS.COMPLAINTS.DELETE), deleteComplaint);
 
-// Lấy khiếu nại theo order/consignment
-router.get('/order/:orderId', checkRole('exclude', ['warehouse']), getComplaintsByOrderId);
-router.get('/consignment/:consignmentId', checkRole('exclude', ['warehouse']), getComplaintsByConsignmentId);
+// Lấy khiếu nại theo order/consignment - cần quyền complaints.view
+router.get('/order/:orderId', checkPermission(PERMISSIONS.COMPLAINTS.VIEW), getComplaintsByOrderId);
+router.get(
+    '/consignment/:consignmentId',
+    checkPermission(PERMISSIONS.COMPLAINTS.VIEW),
+    getComplaintsByConsignmentId
+);
 
 // Lấy chi tiết khiếu nại - đặt cuối cùng để tránh conflict với các route khác
-router.get('/:id', checkRole('exclude', ['warehouse']), getComplaintById);
+router.get('/:id', checkPermission(PERMISSIONS.COMPLAINTS.VIEW), getComplaintById);
 
 module.exports = router;

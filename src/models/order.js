@@ -258,7 +258,7 @@ module.exports = (sequelize) => {
             sequelize,
         }
     );
-    
+
     Order.beforeCreate(async (order, options) => {
         const Parameter = sequelize.models.Parameter;
         const Customer = sequelize.models.Customer;

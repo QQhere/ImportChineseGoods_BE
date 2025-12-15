@@ -329,7 +329,9 @@ const getChartDataService = async (days = 30) => {
 
         // Helper function để format date thành YYYY-MM-DD (local timezone)
         const formatDateString = (dateValue) => {
-            if (!dateValue) return null;
+            if (!dateValue) {
+                return null;
+            }
             if (dateValue instanceof Date) {
                 return formatLocalDate(dateValue);
             }
@@ -343,7 +345,9 @@ const getChartDataService = async (days = 30) => {
 
         // Xử lý dữ liệu doanh thu
         const revenueData = dateLabels.map((date) => {
-            const orderRevenue = revenueByDay.find((r) => formatDateString(r.date) === date && r.type === 'order');
+            const orderRevenue = revenueByDay.find(
+                (r) => formatDateString(r.date) === date && r.type === 'order'
+            );
             const consignmentRevenue = revenueByDay.find(
                 (r) => formatDateString(r.date) === date && r.type === 'consignment'
             );
@@ -352,13 +356,16 @@ const getChartDataService = async (days = 30) => {
                 orderRevenue: parseFloat(orderRevenue?.revenue || 0),
                 consignmentRevenue: parseFloat(consignmentRevenue?.revenue || 0),
                 totalRevenue:
-                    parseFloat(orderRevenue?.revenue || 0) + parseFloat(consignmentRevenue?.revenue || 0),
+                    parseFloat(orderRevenue?.revenue || 0) +
+                    parseFloat(consignmentRevenue?.revenue || 0),
             };
         });
 
         // Xử lý dữ liệu số lượng đơn
         const ordersData = dateLabels.map((date) => {
-            const orderCount = ordersByDay.find((r) => formatDateString(r.date) === date && r.type === 'order');
+            const orderCount = ordersByDay.find(
+                (r) => formatDateString(r.date) === date && r.type === 'order'
+            );
             const consignmentCount = ordersByDay.find(
                 (r) => formatDateString(r.date) === date && r.type === 'consignment'
             );
@@ -366,7 +373,8 @@ const getChartDataService = async (days = 30) => {
                 date,
                 orderCount: parseInt(orderCount?.count || 0),
                 consignmentCount: parseInt(consignmentCount?.count || 0),
-                totalCount: parseInt(orderCount?.count || 0) + parseInt(consignmentCount?.count || 0),
+                totalCount:
+                    parseInt(orderCount?.count || 0) + parseInt(consignmentCount?.count || 0),
             };
         });
 

@@ -262,8 +262,16 @@ const getComplaintByIdService = async (id) => {
             include: [
                 { model: Employee, as: 'employee', attributes: ['id', 'name'] },
                 { model: Customer, as: 'customer', attributes: ['id', 'name', 'phone', 'email'] },
-                { model: Order, as: 'order', attributes: ['id', 'status', 'total_amount', 'amount_paid'] },
-                { model: Consignment, as: 'consignment', attributes: ['id', 'status', 'total_amount', 'amount_paid'] },
+                {
+                    model: Order,
+                    as: 'order',
+                    attributes: ['id', 'status', 'total_amount', 'amount_paid'],
+                },
+                {
+                    model: Consignment,
+                    as: 'consignment',
+                    attributes: ['id', 'status', 'total_amount', 'amount_paid'],
+                },
                 {
                     model: History,
                     as: 'histories',

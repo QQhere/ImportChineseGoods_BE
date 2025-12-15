@@ -10,7 +10,8 @@ const {
     deleteWarehouse,
     toggleWarehouseStatus,
 } = require('../../controllers/warehouseController');
-const checkRole = require('../../middleware/checkRole');
+const { checkPermission } = require('../../middleware/checkPermission');
+const { PERMISSIONS } = require('../../constants/permissions');
 
 const router = express.Router(); // /v1/api/warehouses
 
@@ -18,16 +19,20 @@ const router = express.Router(); // /v1/api/warehouses
 // This allows customers to select warehouse when creating orders/consignments
 router.get('/destinations', getDestinationWarehouses);
 
-// Admin only routes
-router.post('/new', checkRole('include', ['admin']), createWarehouse);
-router.patch('/:id', checkRole('include', ['admin']), updateWarehouse);
-router.delete('/:id', checkRole('include', ['admin']), deleteWarehouse);
-router.patch('/:id/toggle-status', checkRole('include', ['admin']), toggleWarehouseStatus);
+// Admin only routes - cần quyền warehouses
+router.post('/new', checkPermission(PERMISSIONS.WAREHOUSES.CREATE), createWarehouse);
+router.patch('/:id', checkPermission(PERMISSIONS.WAREHOUSES.EDIT), updateWarehouse);
+router.delete('/:id', checkPermission(PERMISSIONS.WAREHOUSES.DELETE), deleteWarehouse);
+router.patch(
+    '/:id/toggle-status',
+    checkPermission(PERMISSIONS.WAREHOUSES.EDIT),
+    toggleWarehouseStatus
+);
 
-// Routes accessible by admin and employees
-router.get('/get', checkRole('include', ['admin', 'employee']), getAllWarehouse);
-router.get('/get/:id', checkRole('include', ['admin', 'employee']), getWarehouseById);
-router.get('/region/:region', checkRole('include', ['admin', 'employee']), getWarehousesByRegion);
-router.get('/type/:type', checkRole('include', ['admin', 'employee']), getWarehousesByType);
+// Routes accessible by admin and employees - cần quyền warehouses.view
+router.get('/get', checkPermission(PERMISSIONS.WAREHOUSES.VIEW), getAllWarehouse);
+router.get('/get/:id', checkPermission(PERMISSIONS.WAREHOUSES.VIEW), getWarehouseById);
+router.get('/region/:region', checkPermission(PERMISSIONS.WAREHOUSES.VIEW), getWarehousesByRegion);
+router.get('/type/:type', checkPermission(PERMISSIONS.WAREHOUSES.VIEW), getWarehousesByType);
 
 module.exports = router;

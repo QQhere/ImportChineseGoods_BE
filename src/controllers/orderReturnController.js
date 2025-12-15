@@ -120,7 +120,11 @@ const getCustomerOrderReturns = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const pageSize = parseInt(req.query.pageSize) || 20;
 
-    const result = await orderReturnService.getCustomerOrderReturnsService(customerId, page, pageSize);
+    const result = await orderReturnService.getCustomerOrderReturnsService(
+        customerId,
+        page,
+        pageSize
+    );
     return res.status(200).json(result);
 };
 

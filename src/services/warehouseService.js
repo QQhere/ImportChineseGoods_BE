@@ -137,7 +137,10 @@ const getWarehousesByTypeService = async (type) => {
                 type,
                 is_active: true,
             },
-            order: [['region', 'ASC'], ['name', 'ASC']],
+            order: [
+                ['region', 'ASC'],
+                ['name', 'ASC'],
+            ],
         });
 
         return {

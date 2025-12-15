@@ -13,6 +13,8 @@ const {
     getConsignmentPaymentHistory,
 } = require('../../controllers/consignmentController');
 const checkRole = require('../../middleware/checkRole');
+const { checkPermission } = require('../../middleware/checkPermission');
+const { PERMISSIONS } = require('../../constants/permissions');
 const {
     validateCreateConsignment,
     validateUpdateConsignment,
@@ -21,32 +23,46 @@ const {
 
 const router = express.Router(); // /v1/api
 
-router.get('/', checkRole('exclude', ['customer']), validatePagination, getAllConsignment);
+// Employee: xem tất cả đơn ký gửi - cần quyền consignments.view
+router.get(
+    '/',
+    checkPermission(PERMISSIONS.CONSIGNMENTS.VIEW),
+    validatePagination,
+    getAllConsignment
+);
+// Customer/Employee: tạo đơn ký gửi mới
 router.post('/new', validateCreateConsignment, createConsignment);
+// Query đơn ký gửi
 router.get('/query', validatePagination, queryConsignment);
+// Customer: xem đơn ký gửi của mình
 router.get('/customer', validatePagination, getConsignmentByCustomerId);
+// Xem chi tiết đơn ký gửi
 router.get('/:id', getConsignmentById);
-router.patch('/cancel/:id', checkRole('include', ['admin']), cancelConsignment);
+// Employee: hủy đơn ký gửi - cần quyền consignments.cancel
+router.patch('/cancel/:id', checkPermission(PERMISSIONS.CONSIGNMENTS.CANCEL), cancelConsignment);
+// Customer: hủy đơn ký gửi của mình
 router.patch('/customer-cancel/:id', checkRole('include', ['customer']), customerCancelConsignment);
+// Employee: cập nhật đơn ký gửi - cần quyền consignments.edit
 router.patch(
     '/:id',
-    checkRole('exclude', ['customer']),
+    checkPermission(PERMISSIONS.CONSIGNMENTS.EDIT),
     validateUpdateConsignment,
     updateConsignment
 );
+// Customer: xóa đơn ký gửi (chỉ trạng thái draft)
 router.delete('/:id', checkRole('include', ['customer']), deleteConsignment);
 
-// Payment API
+// Payment API - cần quyền transactions.approve
 router.post(
     '/:id/confirm-payment',
-    checkRole('include', ['admin', 'accountant']),
+    checkPermission(PERMISSIONS.TRANSACTIONS.APPROVE),
     confirmConsignmentPayment
 );
 
-// Payment history
+// Payment history - cần quyền consignments.view hoặc transactions.view
 router.get(
     '/:id/payment-history',
-    checkRole('exclude', ['warehouse']),
+    checkPermission([PERMISSIONS.CONSIGNMENTS.VIEW, PERMISSIONS.TRANSACTIONS.VIEW]),
     getConsignmentPaymentHistory
 );
 

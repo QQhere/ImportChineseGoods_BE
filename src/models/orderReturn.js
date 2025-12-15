@@ -383,28 +383,31 @@ module.exports = (sequelize) => {
             employeeName = employee?.name || null;
         }
 
-        await History.create({
-            // Liên kết đối tượng - chỉ cần return_id
-            return_id: orderReturn.id,
-            entity_type: 'return',
+        await History.create(
+            {
+                // Liên kết đối tượng - chỉ cần return_id
+                return_id: orderReturn.id,
+                entity_type: 'return',
 
-            // Trạng thái
-            new_status: 'pending',
+                // Trạng thái
+                new_status: 'pending',
 
-            // Người thực hiện
-            employee_id: orderReturn.created_by,
-            employee_name: employeeName,
-            performed_by: 'employee',
+                // Người thực hiện
+                employee_id: orderReturn.created_by,
+                employee_name: employeeName,
+                performed_by: 'employee',
 
-            // Thông tin bổ sung
-            amount: orderReturn.refund_amount,
-            metadata: {
-                type: orderReturn.type,
-                entity_type: orderReturn.entity_type,
+                // Thông tin bổ sung
+                amount: orderReturn.refund_amount,
+                metadata: {
+                    type: orderReturn.type,
+                    entity_type: orderReturn.entity_type,
+                },
+                note: `Tạo đơn ${orderReturn.type === 'refund_only' ? 'hoàn tiền' : 'trả hàng và hoàn tiền'}`,
+                action_time: new Date(),
             },
-            note: `Tạo đơn ${orderReturn.type === 'refund_only' ? 'hoàn tiền' : 'trả hàng và hoàn tiền'}`,
-            action_time: new Date(),
-        }, { transaction: options.transaction });
+            { transaction: options.transaction }
+        );
     });
 
     // Hook: Tạo history khi status thay đổi
@@ -433,28 +436,37 @@ module.exports = (sequelize) => {
 
         // Nếu status thay đổi
         if (previousData.status !== orderReturn.status) {
-            await History.create({
-                ...baseHistoryData,
-                previous_status: previousData.status,
-                new_status: orderReturn.status,
-                metadata: {
-                    type: orderReturn.type,
+            await History.create(
+                {
+                    ...baseHistoryData,
+                    previous_status: previousData.status,
+                    new_status: orderReturn.status,
+                    metadata: {
+                        type: orderReturn.type,
+                    },
+                    note: `Cập nhật trạng thái: ${getStatusLabel(orderReturn.status)}`,
                 },
-                note: `Cập nhật trạng thái: ${getStatusLabel(orderReturn.status)}`,
-            }, { transaction: options.transaction });
+                { transaction: options.transaction }
+            );
         }
 
         // Nếu return_status thay đổi (cho return_refund)
-        if (previousData.return_status !== orderReturn.return_status && orderReturn.return_status !== 'not_required') {
-            await History.create({
-                ...baseHistoryData,
-                previous_status: previousData.return_status,
-                new_status: orderReturn.return_status,
-                metadata: {
-                    status_type: 'return_status',
+        if (
+            previousData.return_status !== orderReturn.return_status &&
+            orderReturn.return_status !== 'not_required'
+        ) {
+            await History.create(
+                {
+                    ...baseHistoryData,
+                    previous_status: previousData.return_status,
+                    new_status: orderReturn.return_status,
+                    metadata: {
+                        status_type: 'return_status',
+                    },
+                    note: `Cập nhật trả hàng: ${getStatusLabel(orderReturn.return_status)}`,
                 },
-                note: `Cập nhật trả hàng: ${getStatusLabel(orderReturn.return_status)}`,
-            }, { transaction: options.transaction });
+                { transaction: options.transaction }
+            );
         }
 
         // Nếu refund_status thay đổi
@@ -462,18 +474,21 @@ module.exports = (sequelize) => {
             const refundedAmount = parseInt(orderReturn.refunded_amount || 0, 10);
             const formattedAmount = refundedAmount.toLocaleString('vi-VN');
 
-            await History.create({
-                ...baseHistoryData,
-                previous_status: previousData.refund_status,
-                new_status: orderReturn.refund_status,
-                amount: orderReturn.refunded_amount,
-                metadata: {
-                    status_type: 'refund_status',
-                    refund_amount: orderReturn.refund_amount,
-                    refunded_amount: orderReturn.refunded_amount,
+            await History.create(
+                {
+                    ...baseHistoryData,
+                    previous_status: previousData.refund_status,
+                    new_status: orderReturn.refund_status,
+                    amount: orderReturn.refunded_amount,
+                    metadata: {
+                        status_type: 'refund_status',
+                        refund_amount: orderReturn.refund_amount,
+                        refunded_amount: orderReturn.refunded_amount,
+                    },
+                    note: `${getStatusLabel(orderReturn.refund_status)} - Số tiền: ${formattedAmount}đ`,
                 },
-                note: `${getStatusLabel(orderReturn.refund_status)} - Số tiền: ${formattedAmount}đ`,
-            }, { transaction: options.transaction });
+                { transaction: options.transaction }
+            );
         }
     });
 

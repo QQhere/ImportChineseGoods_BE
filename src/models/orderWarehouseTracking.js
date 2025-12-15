@@ -54,7 +54,8 @@ module.exports = (sequelize) => {
             action: {
                 type: DataTypes.ENUM(...WAREHOUSE_TRACKING_ACTION_VALUES),
                 allowNull: false,
-                comment: 'Hành động: received (nhận hàng), shipped (xuất hàng), transferred (chuyển kho)',
+                comment:
+                    'Hành động: received (nhận hàng), shipped (xuất hàng), transferred (chuyển kho)',
             },
             is_current: {
                 type: DataTypes.BOOLEAN,

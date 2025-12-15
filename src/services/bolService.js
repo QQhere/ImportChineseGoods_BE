@@ -23,7 +23,13 @@ const { WAREHOUSE_REGION, BOL_STATUS } = require('../constants/enums');
  * @param {number|null} destinationWarehouseId - ID kho đích
  * @returns {string} Trạng thái BOL
  */
-const determineStatus = (entityType, currentWarehouseId, warehouseRegion, sourceWarehouseId, destinationWarehouseId) => {
+const determineStatus = (
+    entityType,
+    currentWarehouseId,
+    warehouseRegion,
+    sourceWarehouseId,
+    destinationWarehouseId
+) => {
     switch (entityType) {
         case 'order':
             // Order có cả source_id và destination_id
@@ -134,7 +140,13 @@ const updateBOLService = async (user, bol_code, data) => {
         // Nếu BOL chưa tồn tại -> tạo mới (đơn vô danh)
         if (!bol) {
             // Đơn vô danh: xác định status theo region
-            const newStatus = determineStatus('anonymous', currentWarehouseId, warehouseRegion, null, null);
+            const newStatus = determineStatus(
+                'anonymous',
+                currentWarehouseId,
+                warehouseRegion,
+                null,
+                null
+            );
 
             data.bol_code = bol_code;
             data.status = newStatus;
@@ -187,7 +199,13 @@ const updateBOLService = async (user, bol_code, data) => {
                 where: { id: bol.anonymous_id },
                 transaction,
             });
-            newStatus = determineStatus('anonymous', currentWarehouseId, warehouseRegion, null, null);
+            newStatus = determineStatus(
+                'anonymous',
+                currentWarehouseId,
+                warehouseRegion,
+                null,
+                null
+            );
             entityToUpdate = anonymous;
         } else if (bol.return_id) {
             // Đơn trả hàng
@@ -496,7 +514,7 @@ const searchBOLService = async (query, page, pageSize) => {
 
                 // Filter chỉ BOL vô danh nếu customer = 'anonymous'
                 if (query?.customer === 'anonymous') {
-                    conditions.push(`b.anonymous_id IS NOT NULL`);
+                    conditions.push('b.anonymous_id IS NOT NULL');
                 }
 
                 // Filter theo warehouse - từ BOL hoặc Order/Consignment

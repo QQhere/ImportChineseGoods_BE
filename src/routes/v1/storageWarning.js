@@ -4,7 +4,7 @@ const {
     getStorageWarningOrders,
     getStorageStatistics,
     updateOrderStorageDays,
-    getWarningThreshold
+    getWarningThreshold,
 } = require('../../controllers/storageWarningController');
 const checkRole = require('../../middleware/checkRole');
 
@@ -27,10 +27,6 @@ router.post(
 );
 
 // Cập nhật số ngày lưu kho cho tất cả đơn hàng (admin only - hoặc từ cron)
-router.post(
-    '/update-all',
-    checkRole('include', ['admin']),
-    updateAllStorageDays
-);
+router.post('/update-all', checkRole('include', ['admin']), updateAllStorageDays);
 
 module.exports = router;

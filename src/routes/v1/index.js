@@ -80,6 +80,10 @@ const defaultRoutes = [
         path: '/storage-warning',
         route: require('./storageWarning.js'),
     },
+    {
+        path: '/permissions',
+        route: require('./permission.js'),
+    },
 ];
 defaultRoutes.forEach((route) => {
     router.use(route.path, route.route);

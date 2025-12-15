@@ -3,7 +3,7 @@ const {
     getStorageWarningOrdersService,
     getStorageStatisticsService,
     updateOrderStorageDaysService,
-    getStorageWarningDays
+    getStorageWarningDays,
 } = require('../services/storageWarningService');
 const { handleServiceResponse } = require('../utils/responseWrapper');
 
@@ -54,8 +54,8 @@ const getWarningThreshold = async (req, res) => {
         EC: 0,
         EM: 'Success',
         DT: {
-            storage_warning_days: days
-        }
+            storage_warning_days: days,
+        },
     });
 };
 
@@ -64,5 +64,5 @@ module.exports = {
     getStorageWarningOrders,
     getStorageStatistics,
     updateOrderStorageDays,
-    getWarningThreshold
+    getWarningThreshold,
 };

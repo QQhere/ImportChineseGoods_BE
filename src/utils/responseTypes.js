@@ -1,5 +1,21 @@
 // responseCodes.js
 module.exports = {
+    // Error codes
+    EC: {
+        SUCCESS: 0,
+        ERROR: -1,
+        UNAUTHORIZED: -401,
+        FORBIDDEN: -403,
+        NOT_FOUND: -404,
+    },
+    // Error messages
+    EM: {
+        SUCCESS: 'Thành công',
+        ERROR: 'Đã xảy ra lỗi, vui lòng thử lại sau',
+        UNAUTHORIZED: 'Vui lòng đăng nhập để tiếp tục',
+        FORBIDDEN: 'Bạn không có quyền thực hiện hành động này',
+        NOT_FOUND: 'Không tìm thấy dữ liệu',
+    },
     SERVER_ERROR: {
         status: 500,
         EC: -1,

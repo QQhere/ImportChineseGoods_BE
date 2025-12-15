@@ -52,7 +52,7 @@ const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, 
 
         // Xác định trạng thái mới dựa trên loại kho
         let newStatus = order.status;
-        let actionType = 'warehouse_received';
+        const actionType = 'warehouse_received';
 
         // Nếu là kho nguồn (source)
         if (warehouse.id === order.source_warehouse_id) {

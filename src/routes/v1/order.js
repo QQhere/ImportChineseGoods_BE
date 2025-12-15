@@ -19,6 +19,8 @@ const {
     getOrderRefundHistory,
 } = require('../../controllers/orderController');
 const checkRole = require('../../middleware/checkRole');
+const { checkPermission } = require('../../middleware/checkPermission');
+const { PERMISSIONS } = require('../../constants/permissions');
 const {
     validateCreateOrder,
     validateUpdateOrder,
@@ -29,26 +31,50 @@ const {
 
 const router = express.Router(); // /v1/api
 
-router.get('/', checkRole('exclude', ['customer']), validatePagination, getAllOrder);
+// Employee: xem tất cả đơn hàng - cần quyền orders.view
+router.get('/', checkPermission(PERMISSIONS.ORDERS.VIEW), validatePagination, getAllOrder);
+
+// Customer: tạo đơn hàng mới
 router.post('/new', checkRole('include', ['customer']), validateCreateOrder, createOrder);
+
+// Query đơn hàng (customer xem của mình, employee xem tất cả)
 router.get('/query', validatePagination, queryOrder);
-router.get('/customer', validatePagination, getOrderByCustomerId);
+
+// Customer: xem đơn hàng của mình
+router.get(
+    '/customer',
+    checkRole('include', ['customer']),
+    validatePagination,
+    getOrderByCustomerId
+);
+
+// Xem chi tiết đơn hàng
 router.get('/:id', getOrderById);
-router.patch('/cancel/:id', checkRole('exclude', ['customer', 'warehouse']), cancelOrder);
+
+// Employee: hủy đơn hàng - cần quyền orders.cancel
+router.patch('/cancel/:id', checkPermission(PERMISSIONS.ORDERS.CANCEL), cancelOrder);
+
+// Customer: hủy đơn hàng của mình
 router.patch('/customer-cancel/:id', checkRole('include', ['customer']), customerCancelOrder);
+
+// Employee: gán mã hợp đồng - cần quyền orders.edit
 router.patch(
     '/assign-contract-code/:id',
-    checkRole('exclude', ['customer', 'warehouse']),
+    checkPermission(PERMISSIONS.ORDERS.EDIT),
     validateAssignContractCode,
     assignContractCode
 );
+
+// Employee: gán mã vận đơn - cần quyền orders.edit
 router.patch(
     '/assign-bol/:id',
-    checkRole('exclude', ['customer', 'warehouse']),
+    checkPermission(PERMISSIONS.ORDERS.EDIT),
     validateAssignBOL,
     assignBOL
 );
-router.patch('/approve/:id', checkRole('exclude', ['customer', 'warehouse']), approveOrder);
+
+// Employee: duyệt đơn hàng - cần quyền orders.approve
+router.patch('/approve/:id', checkPermission(PERMISSIONS.ORDERS.APPROVE), approveOrder);
 
 // Khách hàng cập nhật kho đích (chỉ khi status chưa ordered)
 router.patch(
@@ -57,46 +83,38 @@ router.patch(
     updateOrderDestinationWarehouse
 );
 
-// Nhân viên cập nhật kho nguồn (chỉ khi status chưa ordered)
+// Nhân viên cập nhật kho nguồn (chỉ khi status chưa ordered) - cần quyền orders.edit
 router.patch(
     '/:id/source-warehouse',
-    checkRole('exclude', ['customer', 'warehouse']),
+    checkPermission(PERMISSIONS.ORDERS.EDIT),
     updateOrderSourceWarehouse
 );
 
-router.patch(
-    '/:id',
-    checkRole('exclude', ['customer', 'warehouse']),
-    validateUpdateOrder,
-    updateOrder
-);
+// Employee: cập nhật đơn hàng - cần quyền orders.edit
+router.patch('/:id', checkPermission(PERMISSIONS.ORDERS.EDIT), validateUpdateOrder, updateOrder);
 
 // Payment & Refund APIs
-// Xác nhận thanh toán đơn hàng
+// Xác nhận thanh toán đơn hàng - cần quyền transactions.approve
 router.post(
     '/:id/confirm-payment',
-    checkRole('include', ['admin', 'accountant']),
+    checkPermission(PERMISSIONS.TRANSACTIONS.APPROVE),
     confirmOrderPayment
 );
 
-// Tạo hoàn tiền cho đơn hàng
-router.post(
-    '/:id/refund',
-    checkRole('include', ['admin', 'accountant']),
-    createOrderRefund
-);
+// Tạo hoàn tiền cho đơn hàng - cần quyền transactions.create
+router.post('/:id/refund', checkPermission(PERMISSIONS.TRANSACTIONS.CREATE), createOrderRefund);
 
-// Lấy lịch sử thanh toán của đơn hàng
+// Lấy lịch sử thanh toán của đơn hàng - cần quyền orders.view hoặc transactions.view
 router.get(
     '/:id/payment-history',
-    checkRole('exclude', ['warehouse']),
+    checkPermission([PERMISSIONS.ORDERS.VIEW, PERMISSIONS.TRANSACTIONS.VIEW]),
     getOrderPaymentHistory
 );
 
-// Lấy lịch sử hoàn tiền của đơn hàng
+// Lấy lịch sử hoàn tiền của đơn hàng - cần quyền orders.view hoặc transactions.view
 router.get(
     '/:id/refund-history',
-    checkRole('exclude', ['warehouse']),
+    checkPermission([PERMISSIONS.ORDERS.VIEW, PERMISSIONS.TRANSACTIONS.VIEW]),
     getOrderRefundHistory
 );
 

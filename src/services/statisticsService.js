@@ -216,13 +216,15 @@ const revenueStatisticsService = async (query, page, pageSize) => {
                 where: conditions,
             });
 
-            revenue.totalRevenueOrder = await Order.sum('total_amount', {
-                where: conditions,
-            }) || 0;
+            revenue.totalRevenueOrder =
+                (await Order.sum('total_amount', {
+                    where: conditions,
+                })) || 0;
 
-            revenue.totalCommodityMoneyTQ = await Order.sum('commodity_money', {
-                where: conditions,
-            }) || 0;
+            revenue.totalCommodityMoneyTQ =
+                (await Order.sum('commodity_money', {
+                    where: conditions,
+                })) || 0;
 
             const orders = await Order.findAll({
                 attributes: [
@@ -248,15 +250,13 @@ const revenueStatisticsService = async (query, page, pageSize) => {
                 where: conditions,
             });
 
-            revenue.totalRevenueConsignment = await Consignment.sum('total_amount', {
-                where: conditions,
-            }) || 0;
+            revenue.totalRevenueConsignment =
+                (await Consignment.sum('total_amount', {
+                    where: conditions,
+                })) || 0;
 
             const consignments = await Consignment.findAll({
-                attributes: [
-                    'shipping_fee',
-                    'shipping_discount',
-                ],
+                attributes: ['shipping_fee', 'shipping_discount'],
                 where: conditions,
             });
 
@@ -271,8 +271,7 @@ const revenueStatisticsService = async (query, page, pageSize) => {
                 statistics: {
                     count: (revenue?.totalOrder || 0) + (revenue?.totalConsignment || 0),
                     totalRevenue:
-                        (revenue?.totalRevenueOrder || 0) +
-                        (revenue?.totalRevenueConsignment || 0),
+                        (revenue?.totalRevenueOrder || 0) + (revenue?.totalRevenueConsignment || 0),
                     totalCommodityMoneyTQ: revenue?.totalCommodityMoneyTQ || 0,
                     totalCommodityMoneyVN: revenue?.totalCommodityMoneyVN || 0,
                     totalShippingFee:
@@ -306,7 +305,13 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
         // - Phiếu chi: refund (hoàn tiền), compensation (bồi thường), labor_cost, operation_cost, other_expense
         //             - KHÔNG tính withdraw (rút tiền)
         const receiptCategories = ['payment', 'other_income'];
-        const paymentCategories = ['refund', 'compensation', 'labor_cost', 'operation_cost', 'other_expense'];
+        const paymentCategories = [
+            'refund',
+            'compensation',
+            'labor_cost',
+            'operation_cost',
+            'other_expense',
+        ];
 
         // Parse ngày từ query
         let fromDate = null;
@@ -337,26 +342,28 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
         let openingBalance = 0;
         if (fromDate && !isNaN(fromDate)) {
             // Tổng thu trước đầu kỳ
-            const receiptBeforePeriod = await Transaction.sum('value', {
-                where: {
-                    status: 'completed',
-                    type: 'receipt',
-                    category: { [Op.in]: receiptCategories },
-                    record_date: { [Op.lt]: fromDate },
-                    ...orderTypeCondition,
-                },
-            }) || 0;
+            const receiptBeforePeriod =
+                (await Transaction.sum('value', {
+                    where: {
+                        status: 'completed',
+                        type: 'receipt',
+                        category: { [Op.in]: receiptCategories },
+                        record_date: { [Op.lt]: fromDate },
+                        ...orderTypeCondition,
+                    },
+                })) || 0;
 
             // Tổng chi trước đầu kỳ
-            const paymentBeforePeriod = await Transaction.sum('value', {
-                where: {
-                    status: 'completed',
-                    type: 'payment',
-                    category: { [Op.in]: paymentCategories },
-                    record_date: { [Op.lt]: fromDate },
-                    ...orderTypeCondition,
-                },
-            }) || 0;
+            const paymentBeforePeriod =
+                (await Transaction.sum('value', {
+                    where: {
+                        status: 'completed',
+                        type: 'payment',
+                        category: { [Op.in]: paymentCategories },
+                        record_date: { [Op.lt]: fromDate },
+                        ...orderTypeCondition,
+                    },
+                })) || 0;
 
             openingBalance = receiptBeforePeriod - paymentBeforePeriod;
         }
@@ -376,36 +383,38 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
         }
 
         // Tổng thu trong kỳ
-        const totalReceipt = await Transaction.sum('value', {
-            where: {
-                ...periodConditions,
-                type: 'receipt',
-                category: { [Op.in]: receiptCategories }
-            },
-        }) || 0;
+        const totalReceipt =
+            (await Transaction.sum('value', {
+                where: {
+                    ...periodConditions,
+                    type: 'receipt',
+                    category: { [Op.in]: receiptCategories },
+                },
+            })) || 0;
 
         const countReceipt = await Transaction.count({
             where: {
                 ...periodConditions,
                 type: 'receipt',
-                category: { [Op.in]: receiptCategories }
+                category: { [Op.in]: receiptCategories },
             },
         });
 
         // Tổng chi trong kỳ
-        const totalPayment = await Transaction.sum('value', {
-            where: {
-                ...periodConditions,
-                type: 'payment',
-                category: { [Op.in]: paymentCategories }
-            },
-        }) || 0;
+        const totalPayment =
+            (await Transaction.sum('value', {
+                where: {
+                    ...periodConditions,
+                    type: 'payment',
+                    category: { [Op.in]: paymentCategories },
+                },
+            })) || 0;
 
         const countPayment = await Transaction.count({
             where: {
                 ...periodConditions,
                 type: 'payment',
-                category: { [Op.in]: paymentCategories }
+                category: { [Op.in]: paymentCategories },
             },
         });
 
@@ -419,8 +428,24 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
         // 3. TÍNH DOANH THU HÔM NAY
         // ========================================
         const today = new Date();
-        const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0, 0);
-        const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
+        const startOfToday = new Date(
+            today.getFullYear(),
+            today.getMonth(),
+            today.getDate(),
+            0,
+            0,
+            0,
+            0
+        );
+        const endOfToday = new Date(
+            today.getFullYear(),
+            today.getMonth(),
+            today.getDate(),
+            23,
+            59,
+            59,
+            999
+        );
 
         const todayConditions = {
             status: 'completed',
@@ -429,22 +454,24 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
         };
 
         // Tổng thu hôm nay
-        const todayReceipt = await Transaction.sum('value', {
-            where: {
-                ...todayConditions,
-                type: 'receipt',
-                category: { [Op.in]: receiptCategories }
-            },
-        }) || 0;
+        const todayReceipt =
+            (await Transaction.sum('value', {
+                where: {
+                    ...todayConditions,
+                    type: 'receipt',
+                    category: { [Op.in]: receiptCategories },
+                },
+            })) || 0;
 
         // Tổng chi hôm nay
-        const todayPayment = await Transaction.sum('value', {
-            where: {
-                ...todayConditions,
-                type: 'payment',
-                category: { [Op.in]: paymentCategories }
-            },
-        }) || 0;
+        const todayPayment =
+            (await Transaction.sum('value', {
+                where: {
+                    ...todayConditions,
+                    type: 'payment',
+                    category: { [Op.in]: paymentCategories },
+                },
+            })) || 0;
 
         // Doanh thu hôm nay
         const todayRevenue = todayReceipt - todayPayment;
@@ -508,12 +535,18 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
         }
 
         if (query.type !== 'consignment') {
-            totalCommodityMoneyTQ = await Order.sum('commodity_money', {
-                where: orderConditions,
-            }) || 0;
+            totalCommodityMoneyTQ =
+                (await Order.sum('commodity_money', {
+                    where: orderConditions,
+                })) || 0;
 
             const orders = await Order.findAll({
-                attributes: ['commodity_money', 'applicable_rate', 'shipping_fee', 'shipping_discount'],
+                attributes: [
+                    'commodity_money',
+                    'applicable_rate',
+                    'shipping_fee',
+                    'shipping_discount',
+                ],
                 where: orderConditions,
             });
 
