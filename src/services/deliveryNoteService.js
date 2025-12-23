@@ -364,10 +364,6 @@ const cancelDeliveryNoteService = async (user, id) => {
     }
 };
 
-/**
- * Xuất kho - chỉ đổi trạng thái đơn hàng sang 'exported'
- * Không thanh toán, không tạo transaction
- */
 const exportDeliveryNoteService = async (user, id) => {
     const transaction = await sequelize.transaction();
     try {
@@ -390,21 +386,18 @@ const exportDeliveryNoteService = async (user, id) => {
             return responseCodes.DELIVERY_EXPORTED;
         }
 
-        // Cập nhật trạng thái các đơn hàng
         if (deliveryNote.orders.length > 0) {
             for (const order of deliveryNote.orders) {
                 await order.update({ status: 'exported' }, { transaction, user });
             }
         }
 
-        // Cập nhật trạng thái các đơn ký gửi
         if (deliveryNote.consignments.length > 0) {
             for (const consignment of deliveryNote.consignments) {
                 await consignment.update({ status: 'exported' }, { transaction, user });
             }
         }
 
-        // Cập nhật trạng thái phiếu xuất kho
         await deliveryNote.update({ status: 'exported' }, { transaction, user });
 
         await transaction.commit();
@@ -419,12 +412,6 @@ const exportDeliveryNoteService = async (user, id) => {
     }
 };
 
-/**
- * Thanh toán phiếu xuất kho
- * @param {Object} user - Nhân viên thực hiện
- * @param {number} id - ID phiếu xuất kho
- * @param {Object} data - { record_date: Date } - Ngày ghi nhận doanh thu
- */
 const payDeliveryNoteService = async (user, id, data) => {
     const transaction = await sequelize.transaction();
     const Transaction = sequelize.models.Transaction;
@@ -445,7 +432,6 @@ const payDeliveryNoteService = async (user, id, data) => {
             return responseCodes.NOT_FOUND;
         }
 
-        // Kiểm tra đã thanh toán đủ chưa
         if (deliveryNote.outstanding_amount <= 0) {
             await transaction.rollback();
             return {
@@ -457,11 +443,9 @@ const payDeliveryNoteService = async (user, id, data) => {
         const recordDate = data.record_date ? new Date(data.record_date) : new Date();
         const customer = deliveryNote.customer;
 
-        // Thanh toán các đơn hàng
         if (deliveryNote.orders.length > 0) {
             for (const order of deliveryNote.orders) {
                 if (order.outstanding_amount > 0) {
-                    // Reload customer để lấy balance mới nhất
                     await customer.reload({ transaction });
                     const balanceAfter =
                         parseInt(customer.balance, 10) - parseInt(order.outstanding_amount, 10);
@@ -491,11 +475,9 @@ const payDeliveryNoteService = async (user, id, data) => {
             }
         }
 
-        // Thanh toán các đơn ký gửi
         if (deliveryNote.consignments.length > 0) {
             for (const consignment of deliveryNote.consignments) {
                 if (consignment.outstanding_amount > 0) {
-                    // Reload customer để lấy balance mới nhất
                     await customer.reload({ transaction });
                     const balanceAfter =
                         parseInt(customer.balance, 10) -
@@ -529,7 +511,6 @@ const payDeliveryNoteService = async (user, id, data) => {
             }
         }
 
-        // Thanh toán phí phát sinh (nếu có)
         if (deliveryNote.incurred_fee > 0) {
             await customer.reload({ transaction });
             const balanceAfter =
@@ -555,7 +536,6 @@ const payDeliveryNoteService = async (user, id, data) => {
             await customer.update({ balance: balanceAfter }, { transaction });
         }
 
-        // Cập nhật phiếu xuất kho
         await deliveryNote.update(
             {
                 amount_paid: deliveryNote.total_amount,
@@ -564,7 +544,6 @@ const payDeliveryNoteService = async (user, id, data) => {
             { transaction, user }
         );
 
-        // Cập nhật tích lũy khách hàng
         await customer.reload({ transaction });
         await customer.update(
             { accumulation: customer.accumulation + deliveryNote.total_amount },

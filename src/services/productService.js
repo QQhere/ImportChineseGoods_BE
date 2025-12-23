@@ -141,7 +141,6 @@ const updateProductInOrderService = async (user, productId, data) => {
             0
         );
 
-        // Use feeCalculator utility for consistent fee calculation
         const purchaseFee = calculatePurchaseFee(newCommodityMoney, order.applicable_rate);
 
         await order.update(

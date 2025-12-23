@@ -7,7 +7,7 @@ const {
 } = require('../../controllers/getDataController');
 const checkRole = require('../../middleware/checkRole');
 
-const router = express.Router(); // /v1/api
+const router = express.Router();
 
 router.get('/overview', checkRole('include', ['customer']), getOverviewData);
 router.get('/deposit', checkRole('include', ['customer']), getOrderDepositData);

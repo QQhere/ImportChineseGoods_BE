@@ -8,7 +8,7 @@ const {
 } = require('../../controllers/adminDataController');
 const checkRole = require('../../middleware/checkRole');
 
-const router = express.Router(); // /v1/api
+const router = express.Router();
 
 router.get('/overview', checkRole('exclude', ['customer']), getOverviewData);
 router.get('/customers', checkRole('exclude', ['customer']), getAllCustomerData);

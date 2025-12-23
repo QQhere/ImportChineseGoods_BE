@@ -204,9 +204,6 @@ const confirmProcessService = async (user, id) => {
     }
 };
 
-/**
- * Lấy danh sách khiếu nại theo order_id
- */
 const getComplaintsByOrderIdService = async (orderId) => {
     try {
         const complaints = await Complaint.findAll({
@@ -228,9 +225,6 @@ const getComplaintsByOrderIdService = async (orderId) => {
     }
 };
 
-/**
- * Lấy danh sách khiếu nại theo consignment_id
- */
 const getComplaintsByConsignmentIdService = async (consignmentId) => {
     try {
         const complaints = await Complaint.findAll({
@@ -252,9 +246,6 @@ const getComplaintsByConsignmentIdService = async (consignmentId) => {
     }
 };
 
-/**
- * Lấy chi tiết khiếu nại theo ID
- */
 const getComplaintByIdService = async (id) => {
     try {
         const complaint = await Complaint.findOne({
@@ -295,9 +286,6 @@ const getComplaintByIdService = async (id) => {
     }
 };
 
-/**
- * Hoàn thành xử lý khiếu nại
- */
 const completeComplaintService = async (user, id, data) => {
     try {
         const complaint = await Complaint.findOne({ where: { id } });
@@ -335,7 +323,6 @@ module.exports = {
     deleteComplaintService,
     confirmProcessService,
     queryComplaintService,
-    // New services
     getComplaintsByOrderIdService,
     getComplaintsByConsignmentIdService,
     getComplaintByIdService,

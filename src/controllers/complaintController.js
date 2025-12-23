@@ -61,37 +61,21 @@ const confirmProcess = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-/**
- * Lấy danh sách khiếu nại theo order_id
- * GET /api/complaint/order/:orderId
- */
 const getComplaintsByOrderId = async (req, res) => {
     const result = await getComplaintsByOrderIdService(req.params.orderId);
     return handleServiceResponse(res, result);
 };
 
-/**
- * Lấy danh sách khiếu nại theo consignment_id
- * GET /api/complaint/consignment/:consignmentId
- */
 const getComplaintsByConsignmentId = async (req, res) => {
     const result = await getComplaintsByConsignmentIdService(req.params.consignmentId);
     return handleServiceResponse(res, result);
 };
 
-/**
- * Lấy chi tiết khiếu nại theo ID
- * GET /api/complaint/:id
- */
 const getComplaintById = async (req, res) => {
     const result = await getComplaintByIdService(req.params.id);
     return handleServiceResponse(res, result);
 };
 
-/**
- * Hoàn thành xử lý khiếu nại
- * PATCH /api/complaint/complete/:id
- */
 const completeComplaint = async (req, res) => {
     const result = await completeComplaintService(req.user, req.params.id, req.body);
     return handleServiceResponse(res, result);
@@ -105,7 +89,6 @@ module.exports = {
     deleteComplaint,
     confirmProcess,
     queryComplaint,
-    // New controllers
     getComplaintsByOrderId,
     getComplaintsByConsignmentId,
     getComplaintById,

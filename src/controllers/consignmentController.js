@@ -14,7 +14,6 @@ const {
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
 
 const createConsignment = async (req, res) => {
-    // destination_warehouse_id là optional - sẽ lấy từ default_warehouse_id của customer nếu không có
     if (!req.body.bol_code) {
         return badRequestResponse(res, 'Thiếu thông tin bắt buộc: bol_code');
     }
@@ -79,10 +78,6 @@ const deleteConsignment = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-/**
- * Xác nhận thanh toán đơn ký gửi
- * POST /api/v1/consignment/:id/confirm-payment
- */
 const confirmConsignmentPayment = async (req, res) => {
     const { amount, payment_method, record_date, content, notes } = req.body;
 
@@ -100,10 +95,6 @@ const confirmConsignmentPayment = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-/**
- * Lấy lịch sử thanh toán đơn ký gửi
- * GET /api/v1/consignment/:id/payment-history
- */
 const getConsignmentPaymentHistory = async (req, res) => {
     const result = await getConsignmentPaymentHistoryService(req.params.id);
     return handleServiceResponse(res, result);

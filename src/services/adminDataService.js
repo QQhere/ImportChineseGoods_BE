@@ -244,13 +244,8 @@ const getOrderByCustomerService = async ({ customer, type, status }) => {
     }
 };
 
-/**
- * Service lấy dữ liệu biểu đồ cho dashboard
- * @param {number} days - Số ngày cần lấy dữ liệu (mặc định 30)
- */
 const getChartDataService = async (days = 30) => {
     try {
-        // Helper function format date sang YYYY-MM-DD theo local timezone
         const formatLocalDate = (date) => {
             const year = date.getFullYear();
             const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -259,13 +254,12 @@ const getChartDataService = async (days = 30) => {
         };
 
         const endDate = new Date();
-        endDate.setHours(23, 59, 59, 999); // Cuối ngày hôm nay
+        endDate.setHours(23, 59, 59, 999);
 
         const startDate = new Date();
         startDate.setDate(startDate.getDate() - days + 1);
         startDate.setHours(0, 0, 0, 0);
 
-        // Tạo mảng các ngày (bao gồm hôm nay)
         const dateLabels = [];
         const currentDate = new Date(startDate);
         while (currentDate <= endDate) {
@@ -273,7 +267,6 @@ const getChartDataService = async (days = 30) => {
             currentDate.setDate(currentDate.getDate() + 1);
         }
 
-        // Lấy dữ liệu doanh thu theo ngày tạo đơn (không tính đơn hủy/trả hàng)
         const revenueByDay = await sequelize.query(
             `SELECT
                 DATE(create_at) as date,
@@ -302,7 +295,6 @@ const getChartDataService = async (days = 30) => {
             }
         );
 
-        // Lấy số lượng đơn mới theo ngày
         const ordersByDay = await sequelize.query(
             `SELECT
                 DATE(create_at) as date,
@@ -327,7 +319,6 @@ const getChartDataService = async (days = 30) => {
             }
         );
 
-        // Helper function để format date thành YYYY-MM-DD (local timezone)
         const formatDateString = (dateValue) => {
             if (!dateValue) {
                 return null;
@@ -335,7 +326,6 @@ const getChartDataService = async (days = 30) => {
             if (dateValue instanceof Date) {
                 return formatLocalDate(dateValue);
             }
-            // Nếu là string, cố gắng parse
             const d = new Date(dateValue);
             if (!isNaN(d.getTime())) {
                 return formatLocalDate(d);
@@ -343,7 +333,6 @@ const getChartDataService = async (days = 30) => {
             return String(dateValue).split('T')[0];
         };
 
-        // Xử lý dữ liệu doanh thu
         const revenueData = dateLabels.map((date) => {
             const orderRevenue = revenueByDay.find(
                 (r) => formatDateString(r.date) === date && r.type === 'order'
@@ -361,7 +350,6 @@ const getChartDataService = async (days = 30) => {
             };
         });
 
-        // Xử lý dữ liệu số lượng đơn
         const ordersData = dateLabels.map((date) => {
             const orderCount = ordersByDay.find(
                 (r) => formatDateString(r.date) === date && r.type === 'order'
@@ -378,7 +366,6 @@ const getChartDataService = async (days = 30) => {
             };
         });
 
-        // Thống kê theo trạng thái đơn hàng
         const orderStatusStats = await Order.findAll({
             attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
             where: {

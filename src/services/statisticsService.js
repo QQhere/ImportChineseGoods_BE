@@ -33,12 +33,9 @@ const normalQuery = async (query) => {
         }
     }
 
-    // Filter by status
     if (query?.status && query.status !== 'all') {
         conditions.status = query.status;
     }
-    // Note: If no status specified, it will return all orders regardless of status
-    // For revenue reports, consider filtering by 'exported' status only
 
     return conditions;
 };
@@ -133,7 +130,6 @@ const getOrderService = async (query, page, pageSize) => {
             ? whereClauseConsignment.join(' AND ')
             : '1=1';
 
-        // Get total count first
         const countResults = await sequelize.query(
             `
             SELECT COUNT(*) as total FROM (
@@ -201,11 +197,6 @@ const getOrderService = async (query, page, pageSize) => {
     }
 };
 
-/**
- * Thống kê doanh thu dựa trên đơn hàng (Order + Consignment)
- * Doanh thu = Tổng total_amount của tất cả đơn hàng
- * Bộ lọc: dateRange (theo update_at), type (order/consignment/all), employee
- */
 const revenueStatisticsService = async (query, page, pageSize) => {
     try {
         const conditions = await normalQuery(query);
@@ -286,24 +277,8 @@ const revenueStatisticsService = async (query, page, pageSize) => {
     }
 };
 
-/**
- * Sổ quỹ - Thống kê dựa trên giao dịch (Transaction)
- * Số dư = Tổng thu (receipt) - Tổng chi (payment)
- * Lưu ý: Nạp tiền (deposit) và rút tiền (withdraw) KHÔNG tính vào doanh thu
- * Bộ lọc: dateRange (theo record_date), type (order/consignment/all)
- *
- * Trả về:
- * - Số dư đầu kỳ (openingBalance): Tổng thu - Tổng chi trước ngày bắt đầu
- * - Tổng thu trong kỳ (totalReceipt)
- * - Tổng chi trong kỳ (totalPayment)
- * - Số dư cuối kỳ (closingBalance)
- */
 const cashbookStatisticsService = async (query, page, pageSize) => {
     try {
-        // Điều kiện cho doanh thu:
-        // - Phiếu thu: payment (thanh toán), other_income (thu nhập khác) - KHÔNG tính deposit (nạp tiền)
-        // - Phiếu chi: refund (hoàn tiền), compensation (bồi thường), labor_cost, operation_cost, other_expense
-        //             - KHÔNG tính withdraw (rút tiền)
         const receiptCategories = ['payment', 'other_income'];
         const paymentCategories = [
             'refund',
@@ -313,35 +288,21 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
             'other_expense',
         ];
 
-        // Parse ngày từ query
         let fromDate = null;
         let toDate = null;
         if (query?.dateRange) {
             fromDate = new Date(query.dateRange[0]);
             toDate = new Date(query.dateRange[1]);
-            // Set toDate đến cuối ngày
             toDate.setHours(23, 59, 59, 999);
         }
-
-        // ========================================
-        // ĐIỀU KIỆN LỌC THEO LOẠI ĐƠN HÀNG
-        // ========================================
         const orderTypeCondition = {};
         if (query?.type === 'order') {
-            // Chỉ lấy giao dịch liên quan đến đơn đặt hàng hộ
             orderTypeCondition.order_id = { [Op.ne]: null };
         } else if (query?.type === 'consignment') {
-            // Chỉ lấy giao dịch liên quan đến đơn ký gửi
             orderTypeCondition.consignment_id = { [Op.ne]: null };
         }
-        // Nếu type = 'all' hoặc không có, không thêm điều kiện lọc
-
-        // ========================================
-        // 1. TÍNH SỐ DƯ ĐẦU KỲ (trước fromDate)
-        // ========================================
         let openingBalance = 0;
         if (fromDate && !isNaN(fromDate)) {
-            // Tổng thu trước đầu kỳ
             const receiptBeforePeriod =
                 (await Transaction.sum('value', {
                     where: {
@@ -353,7 +314,6 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
                     },
                 })) || 0;
 
-            // Tổng chi trước đầu kỳ
             const paymentBeforePeriod =
                 (await Transaction.sum('value', {
                     where: {
@@ -367,10 +327,6 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
 
             openingBalance = receiptBeforePeriod - paymentBeforePeriod;
         }
-
-        // ========================================
-        // 2. TÍNH TỔNG THU/CHI TRONG KỲ
-        // ========================================
         const periodConditions = {
             status: 'completed',
             ...orderTypeCondition,
@@ -382,7 +338,6 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
             };
         }
 
-        // Tổng thu trong kỳ
         const totalReceipt =
             (await Transaction.sum('value', {
                 where: {
@@ -400,7 +355,6 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
             },
         });
 
-        // Tổng chi trong kỳ
         const totalPayment =
             (await Transaction.sum('value', {
                 where: {
@@ -418,15 +372,8 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
             },
         });
 
-        // Doanh thu trong kỳ = Tổng thu - Tổng chi
         const totalRevenue = totalReceipt - totalPayment;
-
-        // Số dư cuối kỳ = Số dư đầu kỳ + Doanh thu trong kỳ
         const closingBalance = openingBalance + totalRevenue;
-
-        // ========================================
-        // 3. TÍNH DOANH THU HÔM NAY
-        // ========================================
         const today = new Date();
         const startOfToday = new Date(
             today.getFullYear(),
@@ -453,7 +400,6 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
             ...orderTypeCondition,
         };
 
-        // Tổng thu hôm nay
         const todayReceipt =
             (await Transaction.sum('value', {
                 where: {
@@ -463,7 +409,6 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
                 },
             })) || 0;
 
-        // Tổng chi hôm nay
         const todayPayment =
             (await Transaction.sum('value', {
                 where: {
@@ -473,10 +418,7 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
                 },
             })) || 0;
 
-        // Doanh thu hôm nay
         const todayRevenue = todayReceipt - todayPayment;
-
-        // Điều kiện cho danh sách giao dịch doanh thu
         const revenueConditions = {
             ...periodConditions,
             [Op.or]: [
@@ -485,7 +427,6 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
             ],
         };
 
-        // Thống kê theo type và category (chỉ lấy giao dịch liên quan doanh thu)
         const byCategory = await Transaction.findAll({
             attributes: [
                 'type',
@@ -498,7 +439,6 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
             raw: true,
         });
 
-        // Danh sách giao dịch chi tiết (có phân trang) - chỉ lấy giao dịch liên quan doanh thu
         const offset = (page - 1) * pageSize;
         const transactions = await Transaction.findAll({
             where: revenueConditions,
@@ -523,12 +463,9 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
             where: revenueConditions,
         });
 
-        // Tính thêm thông tin từ đơn hàng nếu cần (giữ nguyên logic cũ cho tương thích)
         let totalCommodityMoneyTQ = 0;
         let totalCommodityMoneyVN = 0;
         let totalShippingFee = 0;
-
-        // Lấy thông tin từ đơn hàng theo ngày tạo đơn
         const orderConditions = {};
         if (query?.dateRange) {
             orderConditions.create_at = { [Op.between]: query.dateRange };
@@ -574,21 +511,17 @@ const cashbookStatisticsService = async (query, page, pageSize) => {
             ...responseCodes.GET_DATA_SUCCESS,
             DT: {
                 statistics: {
-                    // Số dư đầu kỳ và cuối kỳ
                     openingBalance: openingBalance,
                     closingBalance: closingBalance,
-                    // Tổng thu/chi trong kỳ
                     countReceipt: countReceipt,
                     countPayment: countPayment,
                     count: countReceipt + countPayment,
                     totalReceipt: totalReceipt,
                     totalPayment: totalPayment,
                     totalRevenue: totalRevenue,
-                    // Doanh thu hôm nay
                     todayReceipt: todayReceipt,
                     todayPayment: todayPayment,
                     todayRevenue: todayRevenue,
-                    // Thông tin đơn hàng
                     totalCommodityMoneyTQ: totalCommodityMoneyTQ,
                     totalCommodityMoneyVN: totalCommodityMoneyVN,
                     totalShippingFee: totalShippingFee,
@@ -633,12 +566,10 @@ const profitStatisticsService = async (query, page, pageSize) => {
                 where: conditions,
             });
 
-            // Tổng tiền thanh toán thực TQ (CNY)
             revenue.totalActualPaymentTQ = orders.reduce((sum, order) => {
                 return sum + (order.actual_payment_amount || 0);
             }, 0);
 
-            // Tổng tiền thanh toán thực VN = actual_payment_amount * applicable_rate
             revenue.totalActualPaymentVN = orders.reduce((sum, order) => {
                 return sum + (order.actual_payment_amount || 0) * order.applicable_rate;
             }, 0);
@@ -699,7 +630,6 @@ const profitStatisticsService = async (query, page, pageSize) => {
                         totalRevenue:
                             (revenue?.totalRevenueOrder || 0) +
                             (revenue?.totalRevenueConsignment || 0),
-                        // Thanh toán thực (thay thế tiền hàng)
                         totalActualPaymentTQ: revenue?.totalActualPaymentTQ || 0,
                         totalActualPaymentVN: revenue?.totalActualPaymentVN || 0,
                         totalShippingFee:

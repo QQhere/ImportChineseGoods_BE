@@ -1,15 +1,7 @@
-/**
- * Consignment Validation Rules
- */
-
 const { body, param, query, validationResult } = require('express-validator');
 const { validate } = require('./authValidator');
 
-/**
- * Create Consignment Validation
- */
 const validateCreateConsignment = [
-    // destination_warehouse_id is optional - will fallback to customer's default_warehouse_id
     body('destination_warehouse_id')
         .optional()
         .isInt({ min: 1 })
@@ -36,9 +28,6 @@ const validateCreateConsignment = [
     validate,
 ];
 
-/**
- * Update Consignment Validation
- */
 const validateUpdateConsignment = [
     param('id')
         .notEmpty()
@@ -83,9 +72,6 @@ const validateUpdateConsignment = [
     validate,
 ];
 
-/**
- * Query Pagination Validation
- */
 const validatePagination = [
     query('page').optional().isInt({ min: 1 }).withMessage('Page phải là số nguyên dương'),
 

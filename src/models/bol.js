@@ -19,13 +19,11 @@ module.exports = (sequelize) => {
                 as: 'anonymous',
             });
 
-            // Warehouse association
             BOL.belongsTo(models.Warehouse, {
                 foreignKey: 'current_warehouse_id',
                 as: 'currentWarehouse',
             });
 
-            // Liên kết đơn trả hàng
             BOL.belongsTo(models.OrderReturn, {
                 foreignKey: 'return_id',
                 as: 'orderReturn',
@@ -70,7 +68,6 @@ module.exports = (sequelize) => {
                 type: DataTypes.ENUM(...BOL_STATUS_VALUES),
                 allowNull: false,
                 defaultValue: 'shop_shipping',
-                comment: 'Trạng thái BOL',
             },
             weight: {
                 type: DataTypes.FLOAT,
@@ -83,7 +80,6 @@ module.exports = (sequelize) => {
                     model: 'warehouses',
                     key: 'id',
                 },
-                comment: 'Kho hiện tại của BOL',
             },
             return_id: {
                 type: DataTypes.STRING(20),
@@ -93,7 +89,6 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'SET NULL',
-                comment: 'Liên kết đơn trả hàng (nếu BOL này thuộc đơn trả)',
             },
         },
         {

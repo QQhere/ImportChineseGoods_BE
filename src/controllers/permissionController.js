@@ -10,19 +10,14 @@ const {
 } = require('../constants/permissions');
 const { EMPLOYEE_ROLE_VALUES } = require('../constants/enums');
 
-// Helper để lấy models
 const getModels = () => ({
     RolePermission: sequelize.models.RolePermission,
     EmployeePermission: sequelize.models.EmployeePermission,
     Employee: sequelize.models.Employee,
 });
 
-/**
- * Lấy danh sách tất cả permissions có trong hệ thống
- */
 const getAllPermissions = async (req, res) => {
     try {
-        // Trả về metadata của permissions theo module
         const permissionsByModule = Object.entries(PERMISSION_METADATA).map(
             ([moduleCode, meta]) => ({
                 module: moduleCode,
@@ -54,17 +49,11 @@ const getAllPermissions = async (req, res) => {
     }
 };
 
-/**
- * Lấy danh sách roles và permissions của từng role
- */
 const getRolePermissions = async (req, res) => {
     try {
         const { RolePermission } = getModels();
-
-        // Lấy từ database
         const rolePermissions = await RolePermission.findAll();
 
-        // Map với default nếu chưa có trong DB
         const result = EMPLOYEE_ROLE_VALUES.map((role) => {
             const dbRecord = rolePermissions.find((rp) => rp.role === role);
             return {
@@ -89,15 +78,11 @@ const getRolePermissions = async (req, res) => {
     }
 };
 
-/**
- * Cập nhật permissions cho một role
- */
 const updateRolePermissions = async (req, res) => {
     try {
         const { role } = req.params;
         const { permissions, description } = req.body;
 
-        // Validate role
         if (!EMPLOYEE_ROLE_VALUES.includes(role)) {
             return res.status(400).json({
                 EC: -1,
@@ -105,7 +90,6 @@ const updateRolePermissions = async (req, res) => {
             });
         }
 
-        // Validate permissions array
         if (!Array.isArray(permissions)) {
             return res.status(400).json({
                 EC: -1,
@@ -113,7 +97,6 @@ const updateRolePermissions = async (req, res) => {
             });
         }
 
-        // Validate each permission code
         const validPermissions = getAllPermissionValues();
         const invalidPermissions = permissions.filter((p) => !validPermissions.includes(p));
         if (invalidPermissions.length > 0) {
@@ -143,9 +126,6 @@ const updateRolePermissions = async (req, res) => {
     }
 };
 
-/**
- * Lấy permissions của một employee cụ thể
- */
 const getEmployeePermissions = async (req, res) => {
     try {
         const { employeeId } = req.params;
@@ -168,13 +148,11 @@ const getEmployeePermissions = async (req, res) => {
             });
         }
 
-        // Lấy permissions hiệu lực
         const effectivePermissions = await authorizationService.getEffectivePermissions(
             employee.id,
             employee.role
         );
 
-        // Lấy role permissions
         const rolePermissions = await authorizationService.getRolePermissions(employee.role);
 
         return res.status(200).json({
@@ -203,9 +181,6 @@ const getEmployeePermissions = async (req, res) => {
     }
 };
 
-/**
- * Cập nhật custom permissions cho employee
- */
 const updateEmployeePermissions = async (req, res) => {
     try {
         const { employeeId } = req.params;
@@ -220,7 +195,6 @@ const updateEmployeePermissions = async (req, res) => {
             });
         }
 
-        // Validate permissions
         const validPermissions = getAllPermissionValues();
         const allCustom = [...grantedPermissions, ...revokedPermissions];
         const invalidPermissions = allCustom.filter((p) => !validPermissions.includes(p));
@@ -237,7 +211,6 @@ const updateEmployeePermissions = async (req, res) => {
             revokedPermissions
         );
 
-        // Lấy permissions hiệu lực sau khi cập nhật
         const effectivePermissions = await authorizationService.getEffectivePermissions(
             employeeId,
             employee.role
@@ -260,9 +233,6 @@ const updateEmployeePermissions = async (req, res) => {
     }
 };
 
-/**
- * Reset permissions của employee về mặc định theo role
- */
 const resetEmployeePermissions = async (req, res) => {
     try {
         const { employeeId } = req.params;
@@ -278,7 +248,6 @@ const resetEmployeePermissions = async (req, res) => {
 
         await authorizationService.resetEmployeePermissions(employeeId);
 
-        // Lấy permissions hiệu lực (giờ là role permissions)
         const effectivePermissions = await authorizationService.getRolePermissions(employee.role);
 
         return res.status(200).json({
@@ -297,15 +266,10 @@ const resetEmployeePermissions = async (req, res) => {
     }
 };
 
-/**
- * Lấy permissions của user đang đăng nhập
- * Trả về permissions dạng map: { "orders.view": true, "orders.create": true, ... }
- */
 const getMyPermissions = async (req, res) => {
     try {
         const { id: employeeId, role } = req.user;
 
-        // Trả về permissions dạng map để FE dễ check
         const permissionsMap = await authorizationService.getEffectivePermissionsMap(
             employeeId,
             role
@@ -328,9 +292,6 @@ const getMyPermissions = async (req, res) => {
     }
 };
 
-/**
- * Seed default permissions vào database
- */
 const seedPermissions = async (req, res) => {
     try {
         await authorizationService.seedDefaultPermissions();
@@ -348,15 +309,10 @@ const seedPermissions = async (req, res) => {
     }
 };
 
-/**
- * Initialize permissions nếu table trống (không cần auth)
- * Chỉ chạy khi role_permissions table chưa có dữ liệu
- */
 const initPermissions = async (req, res) => {
     try {
         const { RolePermission } = getModels();
 
-        // Kiểm tra table có dữ liệu chưa
         const count = await RolePermission.count();
         if (count > 0) {
             return res.status(200).json({
@@ -366,7 +322,6 @@ const initPermissions = async (req, res) => {
             });
         }
 
-        // Seed permissions
         await authorizationService.seedDefaultPermissions();
 
         return res.status(200).json({

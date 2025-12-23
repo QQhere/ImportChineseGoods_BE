@@ -29,18 +29,16 @@ const handleLogin = async (req, res) => {
 
     const result = await loginEmployeeService(req.body);
 
-    // If login successful, set HTTP-only cookie
     if (result.EC === 0 && result.DT?.access_token) {
         const cookieOptions = {
-            httpOnly: true, // Cannot be accessed by JavaScript
-            secure: process.env.NODE_ENV === 'production', // HTTPS only in production
-            sameSite: 'lax', // CSRF protection
-            maxAge: 24 * 60 * 60 * 1000, // 24 hours
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            maxAge: 24 * 60 * 60 * 1000,
         };
 
         res.cookie('access_token', result.DT.access_token, cookieOptions);
 
-        // Remove token from response body for security
         return res.status(result.status || 200).json({
             EC: result.EC,
             EM: result.EM,
@@ -112,7 +110,6 @@ const editInfo = async (req, res) => {
 
 const handleLogout = async (req, res) => {
     try {
-        // Clear the HTTP-only cookie
         res.clearCookie('access_token', {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',

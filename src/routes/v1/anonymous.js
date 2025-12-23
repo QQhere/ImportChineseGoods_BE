@@ -7,7 +7,7 @@ const {
 } = require('../../controllers/anonymousController');
 const checkRole = require('../../middleware/checkRole');
 
-const router = express.Router(); // /v1/api
+const router = express.Router();
 
 router.all('*', checkRole('exclude', ['customer']));
 

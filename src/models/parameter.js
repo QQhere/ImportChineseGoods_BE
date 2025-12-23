@@ -35,7 +35,7 @@ module.exports = (sequelize) => {
                     'bank',
                     'bank_account',
                     'bank_owner',
-                    'storage_warning_days' // Số ngày lưu kho cảnh báo (mặc định 15)
+                    'storage_warning_days'
                 ),
                 allowNull: false,
                 unique: true,

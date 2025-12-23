@@ -29,7 +29,6 @@ const createEmployeeService = async (data) => {
             return responseCodes.USERNAME_EXISTS;
         }
 
-        // Validate password strength
         const sanitizedPassword = sanitizePassword(data.password);
         const passwordValidation = validatePassword(sanitizedPassword);
 
@@ -65,19 +64,17 @@ const createEmployeeService = async (data) => {
 
 const loginEmployeeService = async (data) => {
     try {
-        // fetch user by username
         const employee = await Employee.findOne({
             where: { username: data.username, is_active: true },
         });
         if (!employee) {
             return responseCodes.INVALID_EMPLOYEE;
         }
-        //compare password
+
         const match = await bcrypt.compare(data.password, employee.password);
         if (!match) {
             return responseCodes.INVALID_EMPLOYEE;
         } else {
-            //create access token
             const payload = {
                 id: employee.id,
                 username: employee.username,

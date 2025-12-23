@@ -4,7 +4,7 @@ const delay = (req, res, next) => {
             const token = req.headers.authorization.split(' ')[1];
         }
         next();
-    }, 150000); //ms
+    }, 150000);
 };
 
 module.exports = delay;

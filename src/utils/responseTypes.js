@@ -1,6 +1,4 @@
-// responseCodes.js
 module.exports = {
-    // Error codes
     EC: {
         SUCCESS: 0,
         ERROR: -1,
@@ -8,7 +6,6 @@ module.exports = {
         FORBIDDEN: -403,
         NOT_FOUND: -404,
     },
-    // Error messages
     EM: {
         SUCCESS: 'Thành công',
         ERROR: 'Đã xảy ra lỗi, vui lòng thử lại sau',

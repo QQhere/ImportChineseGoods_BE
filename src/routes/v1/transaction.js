@@ -23,17 +23,16 @@ const {
     validateDeposit,
 } = require('../../middleware/validators/transactionValidator');
 
-const router = express.Router(); // /v1/api
+const router = express.Router();
 
-// Employee: xem tất cả giao dịch - cần quyền transactions.view
 router.get('/', checkPermission(PERMISSIONS.TRANSACTIONS.VIEW), getAllTransation);
-// Employee: xem giao dịch của khách hàng - cần quyền transactions.view
 router.get(
     '/customer/:customerId',
     checkPermission(PERMISSIONS.TRANSACTIONS.VIEW),
     getTransactionByCustomerId
 );
-// Customer: tạo yêu cầu rút tiền
+router.get('/my-transactions', checkRole('include', ['customer']), queryTransaction);
+router.post('/my-cancel/:id', checkRole('include', ['customer']), cancelTransaction);
 router.post(
     '/withdraw',
     checkRole('include', ['customer']),
@@ -41,7 +40,6 @@ router.post(
     validateWithdraw,
     withdrawTransaction
 );
-// Customer: đặt cọc cho đơn hàng
 router.post(
     '/deposit/:orderId',
     checkRole('include', ['customer']),
@@ -49,16 +47,13 @@ router.post(
     validateDeposit,
     depositTransaction
 );
-// Employee: duyệt giao dịch - cần quyền transactions.approve
 router.post(
     '/approve/:id',
     checkPermission(PERMISSIONS.TRANSACTIONS.APPROVE),
     validateApproveTransaction,
     approveTransaction
 );
-// Employee: hủy giao dịch - cần quyền transactions.delete
 router.post('/cancel/:id', checkPermission(PERMISSIONS.TRANSACTIONS.DELETE), cancelTransaction);
-// Employee: tạo giao dịch mới (nạp/rút tiền cho khách) - cần quyền transactions.create
 router.post(
     '/new',
     checkPermission(PERMISSIONS.TRANSACTIONS.CREATE),
@@ -66,19 +61,15 @@ router.post(
     validateCreateTransaction,
     createTransaction
 );
-// Employee: xem giao dịch theo trạng thái - cần quyền transactions.view
 router.get(
     '/status/:status',
     checkPermission(PERMISSIONS.TRANSACTIONS.VIEW),
     getTransactionsByStatus
 );
-// Query giao dịch - cần quyền transactions.view
 router.get('/query', checkPermission(PERMISSIONS.TRANSACTIONS.VIEW), queryTransaction);
 
-// Báo cáo doanh thu - cần quyền statistics.view
 router.get('/revenue-report', checkPermission(PERMISSIONS.STATISTICS.VIEW), getRevenueReport);
 
-// Cập nhật ngày ghi nhận doanh thu - cần quyền transactions.edit
 router.put('/:id/record-date', checkPermission(PERMISSIONS.TRANSACTIONS.EDIT), updateRecordDate);
 
 module.exports = router;

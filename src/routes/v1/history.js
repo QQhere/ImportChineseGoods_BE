@@ -10,7 +10,7 @@ const {
 } = require('../../controllers/historyController');
 const checkRole = require('../../middleware/checkRole');
 
-const router = express.Router(); // /v1/api
+const router = express.Router();
 
 router.post('/new', createHistory);
 router.get('/order/:order_id', getHistoryByOrderId);

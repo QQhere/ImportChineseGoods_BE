@@ -1,20 +1,11 @@
 const sequelize = require('../config');
 const { DEFAULT_ROLE_PERMISSIONS, permissionsToMap } = require('../constants/permissions');
 
-/**
- * Authorization Service
- * Xử lý logic phân quyền trong hệ thống
- */
 class AuthorizationService {
-    /**
-     * Lấy danh sách permissions của một role từ database
-     * Nếu không có trong DB, trả về permissions mặc định từ constants
-     */
     async getRolePermissions(role) {
         try {
             const RolePermission = sequelize.models.RolePermission;
             if (!RolePermission) {
-                // Model chưa được load, dùng default
                 return DEFAULT_ROLE_PERMISSIONS[role] || [];
             }
 
@@ -26,7 +17,6 @@ class AuthorizationService {
                 return rolePermission.permissions || [];
             }
 
-            // Fallback to default permissions
             return DEFAULT_ROLE_PERMISSIONS[role] || [];
         } catch (error) {
             console.error('Error getting role permissions:', error);
@@ -34,9 +24,6 @@ class AuthorizationService {
         }
     }
 
-    /**
-     * Lấy custom permissions của một employee (override)
-     */
     async getEmployeeCustomPermissions(employeeId) {
         try {
             const EmployeePermission = sequelize.models.EmployeePermission;
@@ -58,66 +45,37 @@ class AuthorizationService {
         }
     }
 
-    /**
-     * Tính toán permissions cuối cùng của employee
-     * = Role permissions + Granted - Revoked
-     */
     async getEffectivePermissions(employeeId, role) {
-        // 1. Lấy permissions từ role
         const rolePermissions = await this.getRolePermissions(role);
-
-        // 2. Lấy custom permissions của employee
         const { granted, revoked } = await this.getEmployeeCustomPermissions(employeeId);
-
-        // 3. Tính toán: (role permissions + granted) - revoked
         const effectivePermissions = new Set(rolePermissions);
 
-        // Thêm granted permissions
         granted.forEach((p) => effectivePermissions.add(p));
-
-        // Loại bỏ revoked permissions
         revoked.forEach((p) => effectivePermissions.delete(p));
 
         return Array.from(effectivePermissions);
     }
 
-    /**
-     * Tính toán permissions cuối cùng của employee và trả về dạng map
-     * = Role permissions + Granted - Revoked
-     * @returns {Object} Map dạng { "orders.view": true, "orders.create": true, ... }
-     */
     async getEffectivePermissionsMap(employeeId, role) {
         const permissionsArray = await this.getEffectivePermissions(employeeId, role);
         return permissionsToMap(permissionsArray);
     }
 
-    /**
-     * Kiểm tra employee có permission cụ thể không
-     */
     async hasPermission(employeeId, role, permissionCode) {
         const permissions = await this.getEffectivePermissions(employeeId, role);
         return permissions.includes(permissionCode);
     }
 
-    /**
-     * Kiểm tra employee có bất kỳ permission nào trong danh sách không
-     */
     async hasAnyPermission(employeeId, role, permissionCodes) {
         const permissions = await this.getEffectivePermissions(employeeId, role);
         return permissionCodes.some((code) => permissions.includes(code));
     }
 
-    /**
-     * Kiểm tra employee có tất cả permissions trong danh sách không
-     */
     async hasAllPermissions(employeeId, role, permissionCodes) {
         const permissions = await this.getEffectivePermissions(employeeId, role);
         return permissionCodes.every((code) => permissions.includes(code));
     }
 
-    /**
-     * Cập nhật permissions cho một role
-     */
     async updateRolePermissions(role, permissions, description = null) {
         try {
             const RolePermission = sequelize.models.RolePermission;
@@ -144,9 +102,6 @@ class AuthorizationService {
         }
     }
 
-    /**
-     * Cập nhật custom permissions cho employee
-     */
     async updateEmployeePermissions(employeeId, grantedPermissions = [], revokedPermissions = []) {
         try {
             const EmployeePermission = sequelize.models.EmployeePermission;
@@ -171,9 +126,6 @@ class AuthorizationService {
         }
     }
 
-    /**
-     * Xóa custom permissions của employee (reset về mặc định theo role)
-     */
     async resetEmployeePermissions(employeeId) {
         try {
             const EmployeePermission = sequelize.models.EmployeePermission;
@@ -187,9 +139,6 @@ class AuthorizationService {
         }
     }
 
-    /**
-     * Seed default permissions cho tất cả roles vào database
-     */
     async seedDefaultPermissions() {
         try {
             const roleDescriptions = {

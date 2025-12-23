@@ -27,7 +27,6 @@ module.exports = (sequelize) => {
                 type: DataTypes.ENUM(...BOL_STATUS_VALUES),
                 allowNull: false,
                 defaultValue: 'source_warehouse_received',
-                comment: 'Trạng thái lô hàng ẩn danh',
             },
             weight: {
                 type: DataTypes.DECIMAL(10, 2),

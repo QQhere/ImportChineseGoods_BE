@@ -9,7 +9,7 @@ const {
 const checkRole = require('../../middleware/checkRole');
 const { validateCreateProduct } = require('../../middleware/validators/orderValidator');
 
-const router = express.Router(); // /v1/api
+const router = express.Router();
 
 router.post('/new', checkRole('include', ['customer']), validateCreateProduct, createProduct);
 router.get('/', checkRole('include', ['customer']), getProductsByCustomerId);

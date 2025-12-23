@@ -16,6 +16,8 @@ const {
     createOrderRefundService,
     getOrderPaymentHistoryService,
     getOrderRefundHistoryService,
+    customerDepositOrderService,
+    getOrderDepositInfoService,
 } = require('../services/orderService');
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
 
@@ -24,7 +26,6 @@ const createOrder = async (req, res) => {
         return badRequestResponse(res, 'Thiếu thông tin bắt buộc: products');
     }
 
-    // destination_warehouse_id là optional, nếu không có sẽ lấy từ default_warehouse_id của customer
     const result = await createOrderService(req.user.id, req.body);
     return handleServiceResponse(res, result);
 };
@@ -86,6 +87,7 @@ const customerCancelOrder = async (req, res) => {
     const result = await customerCancelOrderService(req.user, req.params.id);
     return handleServiceResponse(res, result);
 };
+
 const assignContractCode = async (req, res) => {
     const result = await assignContractCodeService(req.user, req.params.id, req.body.contract_code);
     return handleServiceResponse(res, result);
@@ -101,7 +103,6 @@ const approveOrder = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-// Khách hàng cập nhật kho đích
 const updateOrderDestinationWarehouse = async (req, res) => {
     const { warehouse_id } = req.body;
     if (!warehouse_id) {
@@ -116,7 +117,6 @@ const updateOrderDestinationWarehouse = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-// Nhân viên cập nhật kho nguồn
 const updateOrderSourceWarehouse = async (req, res) => {
     const { warehouse_id } = req.body;
     if (!warehouse_id) {
@@ -127,10 +127,6 @@ const updateOrderSourceWarehouse = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-/**
- * Xác nhận thanh toán đơn hàng
- * POST /api/v1/order/:id/confirm-payment
- */
 const confirmOrderPayment = async (req, res) => {
     const { amount, payment_method, record_date, content, notes } = req.body;
 
@@ -148,10 +144,6 @@ const confirmOrderPayment = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-/**
- * Tạo hoàn tiền cho đơn hàng
- * POST /api/v1/order/:id/refund
- */
 const createOrderRefund = async (req, res) => {
     const { amount, reason, record_date, content, notes } = req.body;
 
@@ -169,21 +161,42 @@ const createOrderRefund = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-/**
- * Lấy lịch sử thanh toán của đơn hàng
- * GET /api/v1/order/:id/payment-history
- */
 const getOrderPaymentHistory = async (req, res) => {
     const result = await getOrderPaymentHistoryService(req.params.id);
     return handleServiceResponse(res, result);
 };
 
-/**
- * Lấy lịch sử hoàn tiền của đơn hàng
- * GET /api/v1/order/:id/refund-history
- */
 const getOrderRefundHistory = async (req, res) => {
     const result = await getOrderRefundHistoryService(req.params.id);
+    return handleServiceResponse(res, result);
+};
+
+const customerPayFromBalance = async (req, res) => {
+    const { amount } = req.body;
+
+    if (!amount || amount <= 0) {
+        return badRequestResponse(res, 'Số tiền thanh toán không hợp lệ');
+    }
+
+    const result = await confirmOrderPaymentService(req.user, req.params.id, {
+        amount,
+        payment_method: 'balance',
+        record_date: new Date(),
+        content: `Thanh toán từ ví - Đơn hàng ${req.params.id}`,
+        notes: 'Khách hàng tự thanh toán từ ví',
+        isCustomerPayment: true,
+    });
+    return handleServiceResponse(res, result);
+};
+
+const customerDepositOrder = async (req, res) => {
+    const { amount } = req.body;
+    const result = await customerDepositOrderService(req.user, req.params.id, amount);
+    return handleServiceResponse(res, result);
+};
+
+const getOrderDepositInfo = async (req, res) => {
+    const result = await getOrderDepositInfoService(req.user, req.params.id);
     return handleServiceResponse(res, result);
 };
 
@@ -205,4 +218,7 @@ module.exports = {
     createOrderRefund,
     getOrderPaymentHistory,
     getOrderRefundHistory,
+    customerPayFromBalance,
+    customerDepositOrder,
+    getOrderDepositInfo,
 };

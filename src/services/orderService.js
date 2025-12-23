@@ -56,10 +56,8 @@ const createOrderService = async (customerId, data) => {
                   )
                 : 0;
 
-        // Xử lý destination_warehouse_id
         let destinationWarehouseId = data.destination_warehouse_id;
 
-        // Nếu không truyền destination_warehouse_id, lấy từ default_warehouse_id của customer
         if (!destinationWarehouseId) {
             const customer = await Customer.findOne({
                 where: { id: customerId },
@@ -69,7 +67,6 @@ const createOrderService = async (customerId, data) => {
             destinationWarehouseId = customer?.default_warehouse_id || null;
         }
 
-        // Validate destination_warehouse_id nếu có
         if (destinationWarehouseId) {
             const warehouse = await Warehouse.findOne({
                 where: { id: destinationWarehouseId },
@@ -137,7 +134,6 @@ const createOrderService = async (customerId, data) => {
 
         await transaction.commit();
 
-        // Lấy thông tin order kèm warehouse để trả về
         const orderWithWarehouse = await Order.findOne({
             where: { id: newOrderId },
             include: [
@@ -583,9 +579,6 @@ const assignBOLService = async (user, id, bolCode) => {
     }
 };
 
-/**
- * Cập nhật kho đích cho đơn hàng (khách hàng có thể thay đổi trước khi ordered)
- */
 const updateOrderDestinationWarehouseService = async (user, orderId, warehouseId) => {
     try {
         const order = await Order.findOne({
@@ -595,7 +588,6 @@ const updateOrderDestinationWarehouseService = async (user, orderId, warehouseId
             return responseCodes.ORDER_NOT_FOUND;
         }
 
-        // Chỉ cho phép thay đổi kho khi status trong danh sách cho phép
         const allowedStatuses = ['waiting_deposit', 'deposited', 'ordering'];
         if (!allowedStatuses.includes(order.status)) {
             return {
@@ -605,7 +597,6 @@ const updateOrderDestinationWarehouseService = async (user, orderId, warehouseId
             };
         }
 
-        // Validate warehouse
         const warehouse = await Warehouse.findOne({ where: { id: warehouseId } });
         if (!warehouse) {
             return {
@@ -652,9 +643,6 @@ const updateOrderDestinationWarehouseService = async (user, orderId, warehouseId
     }
 };
 
-/**
- * Cập nhật kho nguồn cho đơn hàng (nhân viên chọn khi xác nhận đặt hàng)
- */
 const updateOrderSourceWarehouseService = async (user, orderId, warehouseId) => {
     try {
         const order = await Order.findOne({
@@ -664,7 +652,6 @@ const updateOrderSourceWarehouseService = async (user, orderId, warehouseId) => 
             return responseCodes.ORDER_NOT_FOUND;
         }
 
-        // Chỉ cho phép thay đổi kho nguồn khi status trong danh sách cho phép
         const allowedStatuses = ['waiting_deposit', 'deposited', 'ordering'];
         if (!allowedStatuses.includes(order.status)) {
             return {
@@ -674,7 +661,6 @@ const updateOrderSourceWarehouseService = async (user, orderId, warehouseId) => 
             };
         }
 
-        // Validate warehouse
         const warehouse = await Warehouse.findOne({ where: { id: warehouseId } });
         if (!warehouse) {
             return {
@@ -729,14 +715,33 @@ const updateOrderSourceWarehouseService = async (user, orderId, warehouseId) => 
 const confirmOrderPaymentService = async (user, orderId, data) => {
     const transaction = await sequelize.transaction();
     try {
+        const whereCondition = data.isCustomerPayment
+            ? { id: orderId, customer_id: user.id }
+            : { id: orderId };
+
         const order = await Order.findOne({
-            where: { id: orderId },
+            where: whereCondition,
             transaction,
         });
 
         if (!order) {
             await transaction.rollback();
             return responseCodes.ORDER_NOT_FOUND;
+        }
+
+        if (data.isCustomerPayment && data.payment_method === 'balance') {
+            const customer = await Customer.findOne({
+                where: { id: user.id },
+                transaction,
+            });
+            if (parseInt(customer.balance, 10) < parseInt(data.amount, 10)) {
+                await transaction.rollback();
+                return {
+                    EC: 1,
+                    EM: 'Số dư ví không đủ để thanh toán',
+                    status: 400,
+                };
+            }
         }
 
         const paymentAmount = parseInt(data.amount, 10);
@@ -749,7 +754,6 @@ const confirmOrderPaymentService = async (user, orderId, data) => {
             };
         }
 
-        // Kiểm tra số tiền còn nợ
         const outstandingAmount = parseInt(order.outstanding_amount, 10) || 0;
         if (paymentAmount > outstandingAmount) {
             await transaction.rollback();
@@ -765,20 +769,15 @@ const confirmOrderPaymentService = async (user, orderId, data) => {
             transaction,
         });
 
-        // Tính toán
         const newAmountPaid = (parseInt(order.amount_paid, 10) || 0) + paymentAmount;
         const totalAmount = parseInt(order.total_amount, 10) || 0;
         const newBalance = parseInt(customer.balance, 10) - paymentAmount;
 
-        // Cho phép số dư âm (công nợ khách hàng) khi admin xác nhận thanh toán
-
-        // Xác định payment_status mới
         let newPaymentStatus = 'partial_paid';
         if (newAmountPaid >= totalAmount) {
             newPaymentStatus = 'paid';
         }
 
-        // Cập nhật order
         await order.update(
             {
                 amount_paid: newAmountPaid,
@@ -837,9 +836,6 @@ const confirmOrderPaymentService = async (user, orderId, data) => {
     }
 };
 
-/**
- * Tạo hoàn tiền cho đơn hàng
- */
 const createOrderRefundService = async (user, orderId, data) => {
     const transaction = await sequelize.transaction();
     try {
@@ -863,7 +859,6 @@ const createOrderRefundService = async (user, orderId, data) => {
             };
         }
 
-        // Kiểm tra: refund_amount + số đã hoàn <= total_amount
         const currentRefund = parseInt(order.refund_amount, 10) || 0;
         const totalAmount = parseInt(order.total_amount, 10) || 0;
         const maxRefund = totalAmount - currentRefund;
@@ -882,11 +877,9 @@ const createOrderRefundService = async (user, orderId, data) => {
             transaction,
         });
 
-        // Tính toán
         const newRefundAmount = currentRefund + refundAmount;
         const newBalance = parseInt(customer.balance, 10) + refundAmount;
 
-        // Cập nhật order
         await order.update(
             {
                 refund_amount: newRefundAmount,
@@ -895,7 +888,6 @@ const createOrderRefundService = async (user, orderId, data) => {
             { transaction, user }
         );
 
-        // Cập nhật số dư khách hàng
         await customer.update(
             {
                 balance: newBalance,
@@ -903,7 +895,6 @@ const createOrderRefundService = async (user, orderId, data) => {
             { transaction }
         );
 
-        // Tạo transaction record
         await Transaction.create(
             {
                 customer_id: order.customer_id,
@@ -975,9 +966,6 @@ const getOrderPaymentHistoryService = async (orderId) => {
     }
 };
 
-/**
- * Lấy lịch sử hoàn tiền của đơn hàng
- */
 const getOrderRefundHistoryService = async (orderId) => {
     try {
         const transactions = await Transaction.findAll({
@@ -1009,6 +997,151 @@ const getOrderRefundHistoryService = async (orderId) => {
     }
 };
 
+const customerDepositOrderService = async (user, orderId, amount = null) => {
+    const transaction = await sequelize.transaction();
+    try {
+        const order = await Order.findOne({
+            where: { id: orderId, customer_id: user.id },
+            transaction,
+        });
+
+        if (!order) {
+            await transaction.rollback();
+            return responseCodes.ORDER_NOT_FOUND;
+        }
+
+        if (order.status !== 'waiting_deposit') {
+            await transaction.rollback();
+            return {
+                EC: 1,
+                EM: 'Đơn hàng không ở trạng thái chờ đặt cọc',
+                status: 400,
+            };
+        }
+
+        const customer = await Customer.findOne({
+            where: { id: user.id },
+            transaction,
+        });
+
+        const minDeposit = Math.ceil(
+            (customer.deposit_rate / 100) * order.commodity_money * order.applicable_rate
+        );
+
+        const depositAmount = amount ? parseInt(amount, 10) : minDeposit;
+
+        if (depositAmount <= 0) {
+            await transaction.rollback();
+            return {
+                EC: 1,
+                EM: 'Số tiền đặt cọc phải lớn hơn 0',
+                status: 400,
+            };
+        }
+
+        const customerBalance = parseInt(customer.balance, 10);
+        if (customerBalance < depositAmount) {
+            await transaction.rollback();
+            return {
+                EC: 1,
+                EM: 'Số dư ví không đủ để đặt cọc',
+                status: 400,
+            };
+        }
+
+        const newBalance = customerBalance - depositAmount;
+        await customer.update({ balance: newBalance }, { transaction });
+
+        const newAmountPaid = (parseInt(order.amount_paid, 10) || 0) + depositAmount;
+        const updateData = { amount_paid: newAmountPaid };
+
+        if (newAmountPaid >= minDeposit) {
+            updateData.status = 'deposited';
+        }
+
+        await order.update(updateData, { transaction });
+
+        await Transaction.create(
+            {
+                customer_id: user.id,
+                order_id: orderId,
+                value: depositAmount,
+                balance_after: newBalance,
+                type: TRANSACTION_TYPE.RECEIPT,
+                category: TRANSACTION_CATEGORY.PAYMENT,
+                content: `Đặt cọc đơn hàng ${orderId}`,
+                status: TRANSACTION_STATUS.COMPLETED,
+                payment_method: 'balance',
+                record_date: new Date(),
+                approved_at: new Date(),
+            },
+            { transaction }
+        );
+
+        await transaction.commit();
+
+        const updatedOrder = await Order.findOne({
+            where: { id: orderId },
+            include: [
+                { model: Customer, as: 'customer', attributes: ['id', 'name', 'balance'] },
+            ],
+        });
+
+        return {
+            ...responseCodes.UPDATE_SUCCESS,
+            EM: 'Đặt cọc thành công',
+            DT: {
+                order: updatedOrder,
+                depositAmount,
+                newBalance,
+            },
+        };
+    } catch (error) {
+        await transaction.rollback();
+        logger.logError('Customer deposit order error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const getOrderDepositInfoService = async (user, orderId) => {
+    try {
+        const order = await Order.findOne({
+            where: { id: orderId, customer_id: user.id },
+        });
+
+        if (!order) {
+            return responseCodes.ORDER_NOT_FOUND;
+        }
+
+        const customer = await Customer.findOne({
+            where: { id: user.id },
+        });
+
+        const minDeposit = Math.ceil(
+            (customer.deposit_rate / 100) * order.commodity_money * order.applicable_rate
+        );
+
+        const amountPaid = parseInt(order.amount_paid, 10) || 0;
+        const remainingDeposit = Math.max(0, minDeposit - amountPaid);
+
+        return {
+            ...responseCodes.GET_DATA_SUCCESS,
+            DT: {
+                orderId,
+                minDeposit,
+                amountPaid,
+                remainingDeposit,
+                depositRate: customer.deposit_rate,
+                customerBalance: parseInt(customer.balance, 10),
+                canDepositFromBalance: parseInt(customer.balance, 10) >= remainingDeposit,
+            },
+        };
+    } catch (error) {
+        logger.logError('Get order deposit info error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
 module.exports = {
     createOrderService,
     getAllOrderService,
@@ -1026,5 +1159,7 @@ module.exports = {
     confirmOrderPaymentService,
     createOrderRefundService,
     getOrderPaymentHistoryService,
+    customerDepositOrderService,
+    getOrderDepositInfoService,
     getOrderRefundHistoryService,
 };

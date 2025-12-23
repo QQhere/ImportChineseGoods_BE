@@ -4,19 +4,16 @@ const { WAREHOUSE_TRACKING_ACTION_VALUES } = require('../constants/enums');
 module.exports = (sequelize) => {
     class OrderWarehouseTracking extends Model {
         static associate(models) {
-            // Order association
             OrderWarehouseTracking.belongsTo(models.Order, {
                 foreignKey: 'order_id',
                 as: 'order',
             });
 
-            // Warehouse association
             OrderWarehouseTracking.belongsTo(models.Warehouse, {
                 foreignKey: 'warehouse_id',
                 as: 'warehouse',
             });
 
-            // Employee who performed the action
             OrderWarehouseTracking.belongsTo(models.Employee, {
                 foreignKey: 'employee_id',
                 as: 'employee',
@@ -39,7 +36,6 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'CASCADE',
-                comment: 'ID đơn hàng',
             },
             warehouse_id: {
                 type: DataTypes.INTEGER,
@@ -49,19 +45,15 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'RESTRICT',
-                comment: 'ID kho',
             },
             action: {
                 type: DataTypes.ENUM(...WAREHOUSE_TRACKING_ACTION_VALUES),
                 allowNull: false,
-                comment:
-                    'Hành động: received (nhận hàng), shipped (xuất hàng), transferred (chuyển kho)',
             },
             is_current: {
                 type: DataTypes.BOOLEAN,
                 allowNull: false,
                 defaultValue: false,
-                comment: 'Kho hiện tại đang lưu đơn hàng hay không',
             },
             employee_id: {
                 type: DataTypes.INTEGER,
@@ -71,18 +63,15 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'SET NULL',
-                comment: 'Nhân viên thực hiện hành động',
             },
             note: {
                 type: DataTypes.TEXT,
                 allowNull: true,
-                comment: 'Ghi chú về hành động',
             },
             action_time: {
                 type: DataTypes.DATE,
                 allowNull: false,
                 defaultValue: DataTypes.NOW,
-                comment: 'Thời gian thực hiện hành động',
             },
         },
         {

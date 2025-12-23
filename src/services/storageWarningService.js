@@ -10,9 +10,6 @@ const responseCodes = require('../utils/responseTypes');
 const { Op, QueryTypes } = require('sequelize');
 const logger = require('../config/logger');
 
-/**
- * Lấy số ngày cảnh báo lưu kho từ parameters
- */
 const getStorageWarningDays = async () => {
     try {
         const parameter = await Parameter.findOne({
@@ -21,17 +18,12 @@ const getStorageWarningDays = async () => {
         return parameter ? parseInt(parameter.value, 10) : 15;
     } catch (error) {
         logger.logError('Get storage warning days error', error);
-        return 15; // Default 15 days
+        return 15;
     }
 };
 
-/**
- * Cập nhật số ngày lưu kho cho tất cả đơn hàng đang ở kho
- * Được gọi bởi cron job hàng ngày
- */
 const updateStorageDaysService = async () => {
     try {
-        // Gọi stored procedure
         const result = await sequelize.query('CALL sp_update_storage_days()', {
             type: QueryTypes.RAW,
         });
@@ -51,9 +43,6 @@ const updateStorageDaysService = async () => {
     }
 };
 
-/**
- * Lấy danh sách đơn hàng có cảnh báo lưu kho (is_storage_warning = true)
- */
 const getStorageWarningOrdersService = async (query) => {
     try {
         const page = parseInt(query.page) || 1;
@@ -66,12 +55,10 @@ const getStorageWarningOrdersService = async (query) => {
             },
         };
 
-        // Filter theo warehouse
         if (query.warehouse_id) {
             conditions.current_warehouse_id = query.warehouse_id;
         }
 
-        // Filter theo số ngày tối thiểu
         if (query.min_days) {
             conditions.storage_days = {
                 [Op.gte]: parseInt(query.min_days, 10),
@@ -97,7 +84,6 @@ const getStorageWarningOrdersService = async (query) => {
             limit: pageSize,
         });
 
-        // Lấy số ngày cảnh báo hiện tại
         const warningDays = await getStorageWarningDays();
 
         return {
@@ -113,22 +99,16 @@ const getStorageWarningOrdersService = async (query) => {
     }
 };
 
-/**
- * Lấy thống kê tổng quan về lưu kho
- */
 const getStorageStatisticsService = async () => {
     try {
         const warningDays = await getStorageWarningDays();
 
-        // Tổng số đơn đang cảnh báo
         const warningCount = await Order.count({
             where: {
                 is_storage_warning: true,
                 status: { [Op.notIn]: ['exported', 'cancelled'] },
             },
         });
-
-        // Số đơn theo khoảng ngày lưu kho
         const storageBuckets = await Order.findAll({
             attributes: [
                 [
@@ -161,7 +141,6 @@ const getStorageStatisticsService = async () => {
             raw: true,
         });
 
-        // Thống kê theo kho
         const byWarehouse = await Order.findAll({
             attributes: [
                 'current_warehouse_id',
@@ -207,9 +186,6 @@ const getStorageStatisticsService = async () => {
     }
 };
 
-/**
- * Cập nhật thủ công storage_days cho một đơn hàng cụ thể
- */
 const updateOrderStorageDaysService = async (orderId) => {
     const dbTransaction = await sequelize.transaction();
     try {
@@ -223,7 +199,6 @@ const updateOrderStorageDaysService = async (orderId) => {
             return responseCodes.NOT_FOUND;
         }
 
-        // Tìm tracking record gần nhất với action = 'received'
         const tracking = await OrderWarehouseTracking.findOne({
             where: {
                 order_id: orderId,
@@ -245,16 +220,12 @@ const updateOrderStorageDaysService = async (orderId) => {
             };
         }
 
-        // Tính số ngày
         const actionDate = new Date(tracking.action_time);
         const today = new Date();
         const diffTime = Math.abs(today - actionDate);
         const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
-        // Lấy số ngày cảnh báo
         const warningDays = await getStorageWarningDays();
-
-        // Cập nhật order
         await order.update(
             {
                 storage_days: diffDays,

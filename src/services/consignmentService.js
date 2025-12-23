@@ -41,10 +41,8 @@ const createConsignmentService = async (customerId, data, transaction) => {
             newConsignmentId = `KG${String(lastNumber + 1).padStart(4, '0')}`;
         }
 
-        // Xử lý destination_warehouse_id
         let destinationWarehouseId = data.destination_warehouse_id;
 
-        // Nếu không có destination_warehouse_id, lấy từ default_warehouse_id của customer
         if (!destinationWarehouseId) {
             const customer = await Customer.findOne({
                 where: { id: customerId },
@@ -54,7 +52,6 @@ const createConsignmentService = async (customerId, data, transaction) => {
             destinationWarehouseId = customer?.default_warehouse_id || null;
         }
 
-        // Validate destination_warehouse_id nếu có
         if (destinationWarehouseId) {
             const warehouse = await Warehouse.findOne({
                 where: { id: destinationWarehouseId },
@@ -117,7 +114,6 @@ const createConsignmentService = async (customerId, data, transaction) => {
             await managedTransaction.commit();
         }
 
-        // Lấy thông tin consignment kèm warehouse để trả về
         const consignmentWithWarehouse = await Consignment.findOne({
             where: { id: newConsignmentId },
             include: [
@@ -192,7 +188,6 @@ const getConsignmentByCustomerIdService = async (customerId, page, pageSize) => 
 const getConsignmentByIdService = async (user, id) => {
     try {
         let consignment;
-        // Warehouse includes cho cả customer và employee/admin
         const warehouseIncludes = [
             {
                 model: Warehouse,
@@ -417,12 +412,6 @@ const deleteConsignmentService = async (id) => {
     }
 };
 
-/**
- * Xác nhận thanh toán đơn ký gửi
- * @param {Object} user - Nhân viên thực hiện
- * @param {string} consignmentId - ID đơn ký gửi
- * @param {Object} data - { amount, payment_method, record_date, content, notes }
- */
 const confirmConsignmentPaymentService = async (user, consignmentId, data) => {
     const transaction = await sequelize.transaction();
     try {
@@ -446,7 +435,6 @@ const confirmConsignmentPaymentService = async (user, consignmentId, data) => {
             };
         }
 
-        // Kiểm tra số tiền còn nợ
         const outstandingAmount = parseInt(consignment.outstanding_amount, 10) || 0;
         if (paymentAmount > outstandingAmount) {
             await transaction.rollback();
@@ -462,14 +450,9 @@ const confirmConsignmentPaymentService = async (user, consignmentId, data) => {
             transaction,
         });
 
-        // Tính toán
         const newAmountPaid = (parseInt(consignment.amount_paid, 10) || 0) + paymentAmount;
-        const totalAmount = parseInt(consignment.total_amount, 10) || 0;
         const newBalance = parseInt(customer.balance, 10) - paymentAmount;
 
-        // Cho phép số dư âm (công nợ khách hàng) khi admin xác nhận thanh toán
-
-        // Cập nhật consignment
         await consignment.update(
             {
                 amount_paid: newAmountPaid,
@@ -477,7 +460,6 @@ const confirmConsignmentPaymentService = async (user, consignmentId, data) => {
             { transaction, user }
         );
 
-        // Cập nhật số dư khách hàng
         await customer.update(
             {
                 balance: newBalance,
@@ -485,7 +467,6 @@ const confirmConsignmentPaymentService = async (user, consignmentId, data) => {
             { transaction }
         );
 
-        // Tạo transaction record
         await Transaction.create(
             {
                 customer_id: consignment.customer_id,
@@ -505,7 +486,6 @@ const confirmConsignmentPaymentService = async (user, consignmentId, data) => {
             { transaction }
         );
 
-        // Cập nhật tích lũy khách hàng
         await customer.update(
             {
                 accumulation: (parseInt(customer.accumulation, 10) || 0) + paymentAmount,
@@ -526,10 +506,6 @@ const confirmConsignmentPaymentService = async (user, consignmentId, data) => {
     }
 };
 
-/**
- * Lấy lịch sử thanh toán của đơn ký gửi
- * @param {string} consignmentId - ID đơn ký gửi
- */
 const getConsignmentPaymentHistoryService = async (consignmentId) => {
     try {
         const transactions = await Transaction.findAll({

@@ -9,18 +9,10 @@ const Employee = sequelize.models.Employee;
 const responseCodes = require('../utils/responseTypes');
 const logger = require('../config/logger');
 
-/**
- * Ghi nhận đơn hàng đã đến kho
- * @param {string} orderId - ID đơn hàng
- * @param {number} warehouseId - ID kho nhận hàng
- * @param {number} employeeId - ID nhân viên xác nhận
- * @param {string} note - Ghi chú
- */
 const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, note = null) => {
     const transaction = await sequelize.transaction();
 
     try {
-        // Kiểm tra đơn hàng và kho tồn tại
         const order = await Order.findOne({ where: { id: orderId } });
         if (!order) {
             await transaction.rollback();
@@ -50,24 +42,16 @@ const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, 
             };
         }
 
-        // Xác định trạng thái mới dựa trên loại kho
         let newStatus = order.status;
         const actionType = 'warehouse_received';
 
-        // Nếu là kho nguồn (source)
         if (warehouse.id === order.source_warehouse_id) {
             newStatus = 'source_warehouse_received';
-        }
-        // Nếu là kho đích (destination)
-        else if (warehouse.id === order.destination_warehouse_id) {
+        } else if (warehouse.id === order.destination_warehouse_id) {
             newStatus = 'destination_warehouse_received';
-        }
-        // Nếu là kho trung gian
-        else {
+        } else {
             newStatus = 'in_transit';
         }
-
-        // Cập nhật trạng thái current_warehouse_id trong tất cả tracking records
         await OrderWarehouseTracking.update(
             { is_current: false },
             {
@@ -76,7 +60,6 @@ const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, 
             }
         );
 
-        // Tạo tracking record mới
         const tracking = await OrderWarehouseTracking.create(
             {
                 order_id: orderId,
@@ -90,7 +73,6 @@ const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, 
             { transaction }
         );
 
-        // Cập nhật đơn hàng (hook beforeUpdate sẽ tự tạo History khi status thay đổi)
         await order.update(
             {
                 status: newStatus,
@@ -99,7 +81,6 @@ const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, 
             { transaction, user: { id: employeeId } }
         );
 
-        // Cập nhật current_load của kho
         await warehouse.increment('current_load', { by: 1, transaction });
 
         await transaction.commit();
@@ -126,14 +107,6 @@ const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, 
     }
 };
 
-/**
- * Chuyển đơn hàng từ kho này sang kho khác
- * @param {string} orderId - ID đơn hàng
- * @param {number} fromWarehouseId - ID kho xuất
- * @param {number} toWarehouseId - ID kho đích
- * @param {number} employeeId - ID nhân viên thực hiện
- * @param {string} note - Ghi chú
- */
 const transferOrderBetweenWarehousesService = async (
     orderId,
     fromWarehouseId,
@@ -175,7 +148,6 @@ const transferOrderBetweenWarehousesService = async (
             };
         }
 
-        // Tạo tracking record cho xuất kho
         await OrderWarehouseTracking.create(
             {
                 order_id: orderId,
@@ -189,10 +161,7 @@ const transferOrderBetweenWarehousesService = async (
             { transaction }
         );
 
-        // Lấy thông tin nhân viên
         const employee = await Employee.findByPk(employeeId);
-
-        // Tạo history record cho xuất kho
         await History.create(
             {
                 order_id: orderId,
@@ -217,10 +186,7 @@ const transferOrderBetweenWarehousesService = async (
             { transaction }
         );
 
-        // Giảm current_load của kho xuất
         await fromWarehouse.decrement('current_load', { by: 1, transaction });
-
-        // Cập nhật trạng thái đơn hàng (không pass user để tránh duplicate history từ hook)
         await order.update(
             {
                 status: 'in_transit',
@@ -252,10 +218,6 @@ const transferOrderBetweenWarehousesService = async (
     }
 };
 
-/**
- * Lấy lịch sử tracking của đơn hàng qua các kho
- * @param {string} orderId - ID đơn hàng
- */
 const getOrderWarehouseTrackingService = async (orderId) => {
     try {
         const order = await Order.findOne({ where: { id: orderId } });
@@ -297,12 +259,6 @@ const getOrderWarehouseTrackingService = async (orderId) => {
     }
 };
 
-/**
- * Lấy danh sách đơn hàng hiện tại trong kho
- * @param {number} warehouseId - ID kho
- * @param {number} page - Trang
- * @param {number} pageSize - Số lượng mỗi trang
- */
 const getOrdersInWarehouseService = async (warehouseId, page = 1, pageSize = 50) => {
     try {
         const warehouse = await Warehouse.findOne({ where: { id: warehouseId } });

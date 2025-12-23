@@ -30,13 +30,11 @@ module.exports = (sequelize) => {
                 type: DataTypes.JSON,
                 allowNull: false,
                 defaultValue: [],
-                comment: 'Quyền được thêm ngoài role mặc định',
             },
             revoked_permissions: {
                 type: DataTypes.JSON,
                 allowNull: false,
                 defaultValue: [],
-                comment: 'Quyền bị thu hồi so với role mặc định',
             },
         },
         {

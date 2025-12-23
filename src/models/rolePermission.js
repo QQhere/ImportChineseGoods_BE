@@ -3,9 +3,7 @@ const { EMPLOYEE_ROLE_VALUES } = require('../constants/enums');
 
 module.exports = (sequelize) => {
     class RolePermission extends Model {
-        static associate(models) {
-            // Không cần association vì role là ENUM trong Employee
-        }
+        static associate(models) {}
     }
 
     RolePermission.init(
@@ -24,7 +22,6 @@ module.exports = (sequelize) => {
                 type: DataTypes.JSON,
                 allowNull: false,
                 defaultValue: [],
-                comment: 'Danh sách permission codes, VD: ["orders.view", "orders.create"]',
             },
             description: {
                 type: DataTypes.STRING(255),

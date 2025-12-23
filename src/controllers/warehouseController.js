@@ -16,12 +16,10 @@ const createWarehouse = async (req, res) => {
         return badRequestResponse(res, 'Thiếu thông tin bắt buộc: name, code, region và type');
     }
 
-    // Validate region enum
     if (!['china', 'vietnam'].includes(region)) {
         return badRequestResponse(res, 'region phải là "china" hoặc "vietnam"');
     }
 
-    // Validate type enum
     if (!['source', 'destination'].includes(type)) {
         return badRequestResponse(res, 'type phải là "source" hoặc "destination"');
     }
@@ -47,7 +45,6 @@ const getWarehouseById = async (req, res) => {
 const getWarehousesByRegion = async (req, res) => {
     const { region } = req.params;
 
-    // Validate region enum
     if (!['china', 'vietnam'].includes(region)) {
         return badRequestResponse(res, 'region phải là "china" hoặc "vietnam"');
     }
@@ -59,7 +56,6 @@ const getWarehousesByRegion = async (req, res) => {
 const getWarehousesByType = async (req, res) => {
     const { type } = req.params;
 
-    // Validate type enum
     if (!['source', 'destination'].includes(type)) {
         return badRequestResponse(res, 'type phải là "source" hoặc "destination"');
     }
@@ -68,19 +64,16 @@ const getWarehousesByType = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-// Public endpoint for customers to get destination warehouses
 const getDestinationWarehouses = async (req, res) => {
     const result = await getWarehousesByTypeService('destination');
     return handleServiceResponse(res, result);
 };
 
 const updateWarehouse = async (req, res) => {
-    // Validate region if provided
     if (req.body.region && !['china', 'vietnam'].includes(req.body.region)) {
         return badRequestResponse(res, 'region phải là "china" hoặc "vietnam"');
     }
 
-    // Validate type if provided
     if (req.body.type && !['source', 'destination'].includes(req.body.type)) {
         return badRequestResponse(res, 'type phải là "source" hoặc "destination"');
     }

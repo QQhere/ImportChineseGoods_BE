@@ -30,7 +30,7 @@ const withdrawTransactionService = async (user, data) => {
         data.category = 'withdraw';
         data.status = 'processing';
         data.content = `KH ${user.id} rút tiền về tài khoản ${data.bank_account}, ngân hàng ${data.bank}, chủ sở hữu ${data.bank_owner}, note: ${data.note}`;
-        data.payment_method = 'bank_transfer';
+        data.payment_method = 'balance';
 
         await customer.update({ balance: data.balance_after }, { dbTransaction });
 
@@ -59,7 +59,6 @@ const createTransactionService = async (user, data) => {
             { dbTransaction }
         );
 
-        // Determine type and category based on operation
         if (data.category === 'deposit') {
             data.type = 'receipt';
             data.balance_after = parseInt(customer.balance, 10) + parseInt(data.value, 10);
@@ -319,7 +318,11 @@ const cancelTransactionService = async (user, id) => {
             return responseCodes.INVALID;
         }
 
-        const employeeId = user.role === 'customer' ? null : user.id;
+        if (user.userType === 'customer' && transaction.customer_id !== user.id) {
+            return responseCodes.FORBIDDEN;
+        }
+
+        const employeeId = user.userType === 'customer' ? null : user.id;
 
         const transactionValue = parseInt(transaction.value, 10);
         const customerBalance = parseInt(customer.balance, 10);
@@ -329,7 +332,6 @@ const cancelTransactionService = async (user, id) => {
             { dbTransaction }
         );
 
-        // Nếu là giao dịch rút tiền (type=payment, category=withdraw), hoàn lại tiền cho khách
         if (transaction.type === 'payment' && transaction.category === 'withdraw') {
             await Transaction.create(
                 {
@@ -405,7 +407,7 @@ const queryTransactionService = async (user, query) => {
         const conditions = {};
         const page = parseInt(query.page) || 1;
         const pageSize = parseInt(query.pageSize) || 50;
-        if (user.role === 'customer') {
+        if (user.userType === 'customer') {
             conditions.customer_id = user.id;
         }
 
@@ -446,7 +448,6 @@ const queryTransactionService = async (user, query) => {
             }
         }
 
-        // Filter by record_date if provided
         if (query?.recordDateRange) {
             const fromDate = new Date(query.recordDateRange[0]);
             const toDate = new Date(query.recordDateRange[1]);
@@ -544,12 +545,10 @@ const getRevenueReportService = async (query) => {
             }
         }
 
-        // Lọc theo khách hàng
         if (query?.customer_id) {
             conditions.customer_id = query.customer_id;
         }
 
-        // Tính tổng thu (receipt) - đây là doanh thu
         const totalReceipt =
             (await Transaction.sum('value', {
                 where: {
@@ -558,7 +557,6 @@ const getRevenueReportService = async (query) => {
                 },
             })) || 0;
 
-        // Tính tổng chi (payment)
         const totalPayment =
             (await Transaction.sum('value', {
                 where: {
@@ -567,7 +565,6 @@ const getRevenueReportService = async (query) => {
                 },
             })) || 0;
 
-        // Thống kê theo category
         const byCategory = await Transaction.findAll({
             attributes: [
                 'type',
@@ -580,7 +577,6 @@ const getRevenueReportService = async (query) => {
             raw: true,
         });
 
-        // Lấy danh sách giao dịch phiếu thu chi tiết
         const receiptTransactions = await Transaction.findAll({
             where: {
                 ...conditions,

@@ -9,7 +9,6 @@ module.exports = (sequelize) => {
                 as: 'customer',
             });
 
-            // Warehouse associations for multi-warehouse system
             Consignment.belongsTo(models.Warehouse, {
                 foreignKey: 'source_warehouse_id',
                 as: 'sourceWarehouse',
@@ -42,7 +41,6 @@ module.exports = (sequelize) => {
                 as: 'bol',
             });
 
-            // OrderReturn association (đơn ký gửi cũng có thể hoàn tiền)
             Consignment.hasMany(models.OrderReturn, {
                 foreignKey: 'consignment_id',
                 as: 'returns',
@@ -68,7 +66,6 @@ module.exports = (sequelize) => {
             status: {
                 type: DataTypes.ENUM(...CONSIGNMENT_STATUS_VALUES),
                 allowNull: false,
-                comment: 'Trạng thái đơn ký gửi',
             },
             shipping_fee: {
                 type: DataTypes.DECIMAL(15, 0),
@@ -116,7 +113,6 @@ module.exports = (sequelize) => {
                 allowNull: true,
             },
 
-            // Warehouse fields for multi-warehouse system
             source_warehouse_id: {
                 type: DataTypes.INTEGER,
                 allowNull: true,
@@ -125,7 +121,6 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'SET NULL',
-                comment: 'Kho nguồn (Trung Quốc)',
             },
 
             destination_warehouse_id: {
@@ -136,7 +131,6 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'SET NULL',
-                comment: 'Kho đích (Việt Nam) - khách hàng chọn',
             },
 
             current_warehouse_id: {
@@ -147,7 +141,6 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'SET NULL',
-                comment: 'Kho hiện tại đang lưu lô hàng',
             },
 
             delivery_id: {
@@ -160,26 +153,21 @@ module.exports = (sequelize) => {
                 onDelete: 'SET NULL',
             },
 
-            // Payment status (independent from consignment status)
             payment_status: {
                 type: DataTypes.ENUM(...PAYMENT_STATUS_VALUES),
                 allowNull: false,
                 defaultValue: 'unpaid',
-                comment: 'Trạng thái thanh toán - độc lập với trạng thái đơn ký gửi',
             },
 
-            // Storage tracking fields
             storage_days: {
                 type: DataTypes.INTEGER,
                 allowNull: false,
                 defaultValue: 0,
-                comment: 'Số ngày lưu kho tại kho hiện tại',
             },
             is_storage_warning: {
                 type: DataTypes.BOOLEAN,
                 allowNull: false,
                 defaultValue: false,
-                comment: 'Cảnh báo nếu lưu kho quá 15 ngày',
             },
         },
         {
@@ -242,7 +230,6 @@ module.exports = (sequelize) => {
             consignment.total_amount - (consignment.amount_paid || 0)
         );
 
-        // Auto-update payment_status based on amount_paid
         const amountPaid = consignment.amount_paid || 0;
         const totalAmount = consignment.total_amount || 0;
         if (amountPaid <= 0) {

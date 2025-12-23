@@ -15,7 +15,6 @@ module.exports = (sequelize) => {
                 as: 'customer',
             });
 
-            // Warehouse associations for multi-warehouse system
             Order.belongsTo(models.Warehouse, {
                 foreignKey: 'source_warehouse_id',
                 as: 'sourceWarehouse',
@@ -52,13 +51,11 @@ module.exports = (sequelize) => {
                 as: 'bol',
             });
 
-            // OrderWarehouseTracking association
             Order.hasMany(models.OrderWarehouseTracking, {
                 foreignKey: 'order_id',
                 as: 'warehouseTrackings',
             });
 
-            // OrderReturn association
             Order.hasMany(models.OrderReturn, {
                 foreignKey: 'order_id',
                 as: 'returns',
@@ -83,7 +80,6 @@ module.exports = (sequelize) => {
             status: {
                 type: DataTypes.ENUM(...ORDER_STATUS_VALUES),
                 allowNull: false,
-                comment: 'Trạng thái đơn hàng',
             },
             commodity_money: {
                 type: DataTypes.DECIMAL(10, 2),
@@ -183,7 +179,6 @@ module.exports = (sequelize) => {
                 allowNull: true,
             },
 
-            // Warehouse fields for multi-warehouse system
             source_warehouse_id: {
                 type: DataTypes.INTEGER,
                 allowNull: true,
@@ -192,7 +187,6 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'SET NULL',
-                comment: 'Kho nguồn (Trung Quốc) - nhân viên chọn',
             },
 
             destination_warehouse_id: {
@@ -203,7 +197,6 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'SET NULL',
-                comment: 'Kho đích (Việt Nam) - khách hàng chọn',
             },
 
             current_warehouse_id: {
@@ -214,7 +207,6 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'SET NULL',
-                comment: 'Kho hiện tại đang lưu đơn hàng',
             },
 
             delivery_id: {
@@ -227,26 +219,21 @@ module.exports = (sequelize) => {
                 onDelete: 'SET NULL',
             },
 
-            // Payment status (independent from order status)
             payment_status: {
                 type: DataTypes.ENUM(...PAYMENT_STATUS_VALUES),
                 allowNull: false,
                 defaultValue: 'unpaid',
-                comment: 'Trạng thái thanh toán - độc lập với trạng thái đơn hàng',
             },
 
-            // Storage tracking fields
             storage_days: {
                 type: DataTypes.INTEGER,
                 allowNull: false,
                 defaultValue: 0,
-                comment: 'Số ngày lưu kho tại kho hiện tại',
             },
             is_storage_warning: {
                 type: DataTypes.BOOLEAN,
                 allowNull: false,
                 defaultValue: false,
-                comment: 'Cảnh báo nếu lưu kho quá 15 ngày',
             },
         },
         {
@@ -294,11 +281,9 @@ module.exports = (sequelize) => {
         order.purchase_discount = customer.purchase_discount || 0;
         order.shipping_discount = customer.shipping_discount || 0;
 
-        // Use feeCalculator utility for consistent fee calculations
         order.shipping_fee = calculateShippingFee(order.weight, order.weight_fee);
         order.purchase_fee = calculatePurchaseFee(order.commodity_money, order.applicable_rate);
 
-        // Calculate total with discounts applied
         const shippingFeeAfterDiscount = applyDiscount(order.shipping_fee, order.shipping_discount);
         const purchaseFeeAfterDiscount = applyDiscount(order.purchase_fee, order.purchase_discount);
 
@@ -336,11 +321,9 @@ module.exports = (sequelize) => {
         const History = sequelize.models.History;
         const customer = await Customer.findOne({ where: { id: order.customer_id } });
 
-        // Use feeCalculator utility for consistent fee calculations
         order.shipping_fee = calculateShippingFee(order.weight, order.weight_fee);
         order.purchase_fee = calculatePurchaseFee(order.commodity_money, order.applicable_rate);
 
-        // Calculate total with discounts applied
         const shippingFeeAfterDiscount = applyDiscount(order.shipping_fee, order.shipping_discount);
         const purchaseFeeAfterDiscount = applyDiscount(order.purchase_fee, order.purchase_discount);
 
@@ -356,7 +339,6 @@ module.exports = (sequelize) => {
 
         order.outstanding_amount = Math.round(order.total_amount - (order.amount_paid || 0));
 
-        // Auto-update payment_status based on amount_paid
         const amountPaid = order.amount_paid || 0;
         const totalAmount = order.total_amount || 0;
         if (amountPaid <= 0) {

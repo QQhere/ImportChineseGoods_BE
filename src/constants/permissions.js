@@ -1,12 +1,3 @@
-/**
- * Permission Constants
- * Định nghĩa tất cả các quyền trong hệ thống
- * Format: PERMISSIONS.MODULE.ACTION
- */
-
-// ═══════════════════════════════════════════════════════════════
-// MODULES - Các module trong hệ thống
-// ═══════════════════════════════════════════════════════════════
 const MODULES = {
     ORDERS: 'orders',
     CONSIGNMENTS: 'consignments',
@@ -23,9 +14,6 @@ const MODULES = {
     WAREHOUSES: 'warehouses',
 };
 
-// ═══════════════════════════════════════════════════════════════
-// ACTIONS - Các hành động có thể thực hiện
-// ═══════════════════════════════════════════════════════════════
 const ACTIONS = {
     VIEW: 'view',
     CREATE: 'create',
@@ -36,12 +24,7 @@ const ACTIONS = {
     EXPORT: 'export',
 };
 
-// ═══════════════════════════════════════════════════════════════
-// PERMISSIONS - Tất cả các quyền (Nested Object Format)
-// Sử dụng: PERMISSIONS.ORDERS.VIEW, PERMISSIONS.CUSTOMERS.EDIT, etc.
-// ═══════════════════════════════════════════════════════════════
 const PERMISSIONS = {
-    // Đơn đặt hàng
     ORDERS: {
         VIEW: 'orders.view',
         CREATE: 'orders.create',
@@ -51,7 +34,6 @@ const PERMISSIONS = {
         CANCEL: 'orders.cancel',
     },
 
-    // Đơn ký gửi
     CONSIGNMENTS: {
         VIEW: 'consignments.view',
         CREATE: 'consignments.create',
@@ -60,7 +42,6 @@ const PERMISSIONS = {
         CANCEL: 'consignments.cancel',
     },
 
-    // Khách hàng
     CUSTOMERS: {
         VIEW: 'customers.view',
         CREATE: 'customers.create',
@@ -68,7 +49,6 @@ const PERMISSIONS = {
         DELETE: 'customers.delete',
     },
 
-    // Nhân viên
     EMPLOYEES: {
         VIEW: 'employees.view',
         CREATE: 'employees.create',
@@ -76,7 +56,6 @@ const PERMISSIONS = {
         DELETE: 'employees.delete',
     },
 
-    // Kho Trung Quốc
     WAREHOUSE_TQ: {
         VIEW: 'warehouse_tq.view',
         CREATE: 'warehouse_tq.create',
@@ -84,7 +63,6 @@ const PERMISSIONS = {
         DELETE: 'warehouse_tq.delete',
     },
 
-    // Kho Việt Nam
     WAREHOUSE_VN: {
         VIEW: 'warehouse_vn.view',
         CREATE: 'warehouse_vn.create',
@@ -92,7 +70,6 @@ const PERMISSIONS = {
         DELETE: 'warehouse_vn.delete',
     },
 
-    // Phiếu giao hàng
     DELIVERY: {
         VIEW: 'delivery.view',
         CREATE: 'delivery.create',
@@ -101,7 +78,6 @@ const PERMISSIONS = {
         EXPORT: 'delivery.export',
     },
 
-    // Giao dịch
     TRANSACTIONS: {
         VIEW: 'transactions.view',
         CREATE: 'transactions.create',
@@ -110,7 +86,6 @@ const PERMISSIONS = {
         APPROVE: 'transactions.approve',
     },
 
-    // Khiếu nại
     COMPLAINTS: {
         VIEW: 'complaints.view',
         CREATE: 'complaints.create',
@@ -118,7 +93,6 @@ const PERMISSIONS = {
         DELETE: 'complaints.delete',
     },
 
-    // Đơn hoàn trả
     RETURNS: {
         VIEW: 'returns.view',
         CREATE: 'returns.create',
@@ -127,19 +101,16 @@ const PERMISSIONS = {
         APPROVE: 'returns.approve',
     },
 
-    // Thống kê
     STATISTICS: {
         VIEW: 'statistics.view',
         EXPORT: 'statistics.export',
     },
 
-    // Tham số hệ thống
     PARAMETERS: {
         VIEW: 'parameters.view',
         EDIT: 'parameters.edit',
     },
 
-    // Quản lý kho
     WAREHOUSES: {
         VIEW: 'warehouses.view',
         CREATE: 'warehouses.create',
@@ -148,9 +119,6 @@ const PERMISSIONS = {
     },
 };
 
-// ═══════════════════════════════════════════════════════════════
-// Helper function - Lấy tất cả permission values
-// ═══════════════════════════════════════════════════════════════
 const getAllPermissions = () => {
     const allPermissions = [];
     Object.values(PERMISSIONS).forEach((module) => {
@@ -161,9 +129,6 @@ const getAllPermissions = () => {
     return allPermissions;
 };
 
-// ═══════════════════════════════════════════════════════════════
-// Helper function - Chuyển array permissions thành map
-// ═══════════════════════════════════════════════════════════════
 const permissionsToMap = (permissionsArray) => {
     const map = {};
     permissionsArray.forEach((permission) => {
@@ -172,93 +137,69 @@ const permissionsToMap = (permissionsArray) => {
     return map;
 };
 
-// ═══════════════════════════════════════════════════════════════
-// DEFAULT ROLE PERMISSIONS - Quyền mặc định cho từng role
-// ═══════════════════════════════════════════════════════════════
 const DEFAULT_ROLE_PERMISSIONS = {
-    admin: getAllPermissions(), // Admin có tất cả quyền
+    admin: getAllPermissions(),
 
     accountant: [
-        // Xem hầu hết các module
         PERMISSIONS.ORDERS.VIEW,
         PERMISSIONS.CONSIGNMENTS.VIEW,
         PERMISSIONS.CUSTOMERS.VIEW,
         PERMISSIONS.DELIVERY.VIEW,
-        // Quản lý giao dịch
         PERMISSIONS.TRANSACTIONS.VIEW,
         PERMISSIONS.TRANSACTIONS.CREATE,
         PERMISSIONS.TRANSACTIONS.EDIT,
         PERMISSIONS.TRANSACTIONS.APPROVE,
-        // Thống kê
         PERMISSIONS.STATISTICS.VIEW,
         PERMISSIONS.STATISTICS.EXPORT,
-        // Đơn hoàn trả
         PERMISSIONS.RETURNS.VIEW,
         PERMISSIONS.RETURNS.APPROVE,
     ],
 
     sales: [
-        // Khách hàng
         PERMISSIONS.CUSTOMERS.VIEW,
         PERMISSIONS.CUSTOMERS.CREATE,
         PERMISSIONS.CUSTOMERS.EDIT,
-        // Đơn hàng
         PERMISSIONS.ORDERS.VIEW,
         PERMISSIONS.ORDERS.CREATE,
-        // Đơn ký gửi
         PERMISSIONS.CONSIGNMENTS.VIEW,
         PERMISSIONS.CONSIGNMENTS.CREATE,
-        // Khiếu nại
         PERMISSIONS.COMPLAINTS.VIEW,
-        // Giao dịch (chỉ xem)
         PERMISSIONS.TRANSACTIONS.VIEW,
     ],
 
     order: [
-        // Đơn hàng
         PERMISSIONS.ORDERS.VIEW,
         PERMISSIONS.ORDERS.CREATE,
         PERMISSIONS.ORDERS.EDIT,
         PERMISSIONS.ORDERS.APPROVE,
         PERMISSIONS.ORDERS.CANCEL,
-        // Đơn ký gửi
         PERMISSIONS.CONSIGNMENTS.VIEW,
         PERMISSIONS.CONSIGNMENTS.CREATE,
         PERMISSIONS.CONSIGNMENTS.EDIT,
         PERMISSIONS.CONSIGNMENTS.CANCEL,
-        // Khách hàng (chỉ xem)
         PERMISSIONS.CUSTOMERS.VIEW,
-        // Đơn hoàn trả
         PERMISSIONS.RETURNS.VIEW,
         PERMISSIONS.RETURNS.CREATE,
         PERMISSIONS.RETURNS.EDIT,
     ],
 
     warehouse: [
-        // Kho TQ
         PERMISSIONS.WAREHOUSE_TQ.VIEW,
         PERMISSIONS.WAREHOUSE_TQ.CREATE,
         PERMISSIONS.WAREHOUSE_TQ.EDIT,
-        // Kho VN
         PERMISSIONS.WAREHOUSE_VN.VIEW,
         PERMISSIONS.WAREHOUSE_VN.CREATE,
         PERMISSIONS.WAREHOUSE_VN.EDIT,
-        // Phiếu giao hàng
         PERMISSIONS.DELIVERY.VIEW,
         PERMISSIONS.DELIVERY.CREATE,
         PERMISSIONS.DELIVERY.EDIT,
         PERMISSIONS.DELIVERY.EXPORT,
-        // Đơn hàng (chỉ xem)
         PERMISSIONS.ORDERS.VIEW,
         PERMISSIONS.CONSIGNMENTS.VIEW,
-        // Quản lý kho
         PERMISSIONS.WAREHOUSES.VIEW,
     ],
 };
 
-// ═══════════════════════════════════════════════════════════════
-// PERMISSION METADATA - Thông tin mô tả permissions
-// ═══════════════════════════════════════════════════════════════
 const PERMISSION_METADATA = {
     [MODULES.ORDERS]: {
         name: 'Đơn đặt hàng',
@@ -334,9 +275,6 @@ const PERMISSION_METADATA = {
     },
 };
 
-// ═══════════════════════════════════════════════════════════════
-// ACTION LABELS - Tên hiển thị của các actions
-// ═══════════════════════════════════════════════════════════════
 const ACTION_LABELS = {
     [ACTIONS.VIEW]: 'Xem',
     [ACTIONS.CREATE]: 'Tạo',

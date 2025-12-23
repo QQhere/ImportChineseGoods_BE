@@ -1,15 +1,7 @@
-/**
- * Order & Product Validation Rules
- */
-
 const { body, param, query, validationResult } = require('express-validator');
 const { validate } = require('./authValidator');
 
-/**
- * Create Order Validation
- */
 const validateCreateOrder = [
-    // destination_warehouse_id is optional - will fallback to customer's default_warehouse_id
     body('destination_warehouse_id')
         .optional()
         .isInt({ min: 1 })
@@ -36,9 +28,6 @@ const validateCreateOrder = [
     validate,
 ];
 
-/**
- * Update Order Validation
- */
 const validateUpdateOrder = [
     param('id')
         .notEmpty()
@@ -83,9 +72,6 @@ const validateUpdateOrder = [
     validate,
 ];
 
-/**
- * Create Product Validation
- */
 const validateCreateProduct = [
     body('name')
         .trim()
@@ -129,9 +115,6 @@ const validateCreateProduct = [
     validate,
 ];
 
-/**
- * Assign Contract Code Validation
- */
 const validateAssignContractCode = [
     param('id').notEmpty().withMessage('Order ID không được để trống'),
 
@@ -145,9 +128,6 @@ const validateAssignContractCode = [
     validate,
 ];
 
-/**
- * Assign BOL (Bill of Lading) Validation
- */
 const validateAssignBOL = [
     param('id').notEmpty().withMessage('Order ID không được để trống'),
 
@@ -161,9 +141,6 @@ const validateAssignBOL = [
     validate,
 ];
 
-/**
- * Query Pagination Validation
- */
 const validatePagination = [
     query('page').optional().isInt({ min: 1 }).withMessage('Page phải là số nguyên dương'),
 

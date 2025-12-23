@@ -10,7 +10,6 @@ const { Op } = require('sequelize');
 
 const createWarehouseService = async (data) => {
     try {
-        // Check if code already exists
         const existingWarehouse = await Warehouse.findOne({ where: { code: data.code } });
         if (existingWarehouse) {
             return {
@@ -38,17 +37,14 @@ const getAllWarehouseService = async (page, pageSize, filters = {}) => {
     try {
         const whereClause = {};
 
-        // Filter by is_active
         if (filters.is_active !== undefined) {
             whereClause.is_active = filters.is_active === 'true' || filters.is_active === true;
         }
 
-        // Filter by region
         if (filters.region && ['china', 'vietnam'].includes(filters.region)) {
             whereClause.region = filters.region;
         }
 
-        // Filter by type
         if (filters.type && ['source', 'destination'].includes(filters.type)) {
             whereClause.type = filters.type;
         }
@@ -162,7 +158,6 @@ const updateWarehouseService = async (id, data) => {
             return responseCodes.NOT_FOUND;
         }
 
-        // Check if code is being changed and already exists
         if (data.code && data.code !== warehouse.code) {
             const existingWarehouse = await Warehouse.findOne({ where: { code: data.code } });
             if (existingWarehouse) {
@@ -194,7 +189,6 @@ const deleteWarehouseService = async (id) => {
             return responseCodes.NOT_FOUND;
         }
 
-        // Check if warehouse has orders or consignments
         const orderCount = await Order.count({
             where: {
                 [Op.or]: [

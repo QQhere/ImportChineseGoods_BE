@@ -1,13 +1,7 @@
-/**
- * Winston Logger Configuration
- * Structured logging for production and development
- */
-
 const winston = require('winston');
 const DailyRotateFile = require('winston-daily-rotate-file');
 const path = require('path');
 
-// Define log levels
 const levels = {
     error: 0,
     warn: 1,
@@ -16,7 +10,6 @@ const levels = {
     debug: 4,
 };
 
-// Define colors for each level
 const colors = {
     error: 'red',
     warn: 'yellow',
@@ -27,21 +20,17 @@ const colors = {
 
 winston.addColors(colors);
 
-// Define log format
 const format = winston.format.combine(
     winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss:ms' }),
     winston.format.colorize({ all: true }),
     winston.format.printf((info) => `${info.timestamp} ${info.level}: ${info.message}`)
 );
 
-// Define transports
 const transports = [
-    // Console transport
     new winston.transports.Console({
         format: winston.format.combine(winston.format.colorize(), winston.format.simple()),
     }),
 
-    // Error log file
     new DailyRotateFile({
         filename: path.join('logs', 'error-%DATE%.log'),
         datePattern: 'YYYY-MM-DD',
@@ -51,7 +40,6 @@ const transports = [
         format: winston.format.combine(winston.format.uncolorize(), winston.format.json()),
     }),
 
-    // Combined log file
     new DailyRotateFile({
         filename: path.join('logs', 'combined-%DATE%.log'),
         datePattern: 'YYYY-MM-DD',
@@ -61,7 +49,6 @@ const transports = [
     }),
 ];
 
-// Create the logger
 const logger = winston.createLogger({
     level: process.env.NODE_ENV === 'development' ? 'debug' : 'info',
     levels,
@@ -69,7 +56,6 @@ const logger = winston.createLogger({
     transports,
 });
 
-// Helper functions for structured logging
 logger.logError = (message, error, context = {}) => {
     logger.error(`${message}`, {
         error: error.message,

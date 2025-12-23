@@ -23,8 +23,6 @@ const withdrawTransaction = async (req, res) => {
 
 const createTransaction = async (req, res) => {
     const { customer_id, value, category, content } = req.body;
-
-    // Chỉ cho phép nhân viên tạo giao dịch nạp/rút tiền
     const validCategories = ['withdraw', 'deposit'];
 
     if (!customer_id || !value || !validCategories.includes(category) || value < 0) {
@@ -80,10 +78,6 @@ const queryTransaction = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-/**
- * Cập nhật ngày ghi nhận doanh thu
- * PUT /api/v1/transaction/:id/record-date
- */
 const updateRecordDate = async (req, res) => {
     const { recordDate } = req.body;
     if (!recordDate) {
@@ -93,10 +87,6 @@ const updateRecordDate = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-/**
- * Lấy báo cáo doanh thu
- * GET /api/v1/transaction/revenue-report
- */
 const getRevenueReport = async (req, res) => {
     const result = await getRevenueReportService(req.query);
     return handleServiceResponse(res, result);

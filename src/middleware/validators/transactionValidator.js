@@ -1,13 +1,6 @@
-/**
- * Transaction Validation Rules
- */
-
 const { body, param, validationResult } = require('express-validator');
 const { validate } = require('./authValidator');
 
-/**
- * Withdraw Transaction Validation
- */
 const validateWithdraw = [
     body('value')
         .notEmpty()
@@ -24,10 +17,6 @@ const validateWithdraw = [
     validate,
 ];
 
-/**
- * Create Transaction Validation (Admin/Accountant)
- * Chỉ cho phép nạp tiền (deposit) hoặc rút tiền (withdraw)
- */
 const validateCreateTransaction = [
     body('customer_id')
         .notEmpty()
@@ -56,9 +45,6 @@ const validateCreateTransaction = [
     validate,
 ];
 
-/**
- * Approve Transaction Validation
- */
 const validateApproveTransaction = [
     param('id')
         .notEmpty()
@@ -69,9 +55,6 @@ const validateApproveTransaction = [
     validate,
 ];
 
-/**
- * Deposit Transaction Validation
- */
 const validateDeposit = [
     param('orderId')
         .notEmpty()

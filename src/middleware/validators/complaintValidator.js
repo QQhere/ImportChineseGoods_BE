@@ -1,13 +1,6 @@
-/**
- * Complaint Validation Rules
- */
-
 const { body, param, query, validationResult } = require('express-validator');
 const { validate } = require('./authValidator');
 
-/**
- * Create Complaint Validation
- */
 const validateCreateComplaint = [
     body('order_id').optional({ values: 'null' }).isString().withMessage('Order ID phải là chuỗi'),
 
@@ -46,9 +39,6 @@ const validateCreateComplaint = [
     validate,
 ];
 
-/**
- * Update Complaint Validation
- */
 const validateUpdateComplaint = [
     param('id')
         .notEmpty()
@@ -76,9 +66,6 @@ const validateUpdateComplaint = [
     validate,
 ];
 
-/**
- * Query Pagination Validation
- */
 const validatePagination = [
     query('page').optional().isInt({ min: 1 }).withMessage('Page phải là số nguyên dương'),
 

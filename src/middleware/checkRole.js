@@ -2,7 +2,7 @@ const VALID_ROLES = ['customer', 'admin', 'accountant', 'sales', 'order', 'wareh
 
 const checkRole = (type, roles) => {
     return (req, res, next) => {
-        const userRole = req.user?.role;
+        const userRole = req.user?.role || req.user?.userType;
 
         if (!userRole || !VALID_ROLES.includes(userRole)) {
             return res.status(403).json({ RM: 'Token không hợp lệ hoặc chưa được cung cấp' });
