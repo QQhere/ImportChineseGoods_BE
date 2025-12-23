@@ -1,13 +1,5 @@
-/**
- * Authentication & User Validation Rules
- * Using express-validator
- */
-
 const { body, validationResult } = require('express-validator');
 
-/**
- * Validation middleware to handle errors
- */
 const validate = (req, res, next) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -26,9 +18,6 @@ const validate = (req, res, next) => {
     next();
 };
 
-/**
- * Customer Registration Validation
- */
 const validateCustomerRegistration = [
     body('name')
         .trim()
@@ -69,9 +58,6 @@ const validateCustomerRegistration = [
     validate,
 ];
 
-/**
- * Customer Login Validation
- */
 const validateCustomerLogin = [
     body('email')
         .trim()
@@ -86,9 +72,6 @@ const validateCustomerLogin = [
     validate,
 ];
 
-/**
- * Employee Registration Validation
- */
 const validateEmployeeRegistration = [
     body('name')
         .trim()
@@ -136,9 +119,6 @@ const validateEmployeeRegistration = [
     validate,
 ];
 
-/**
- * Employee Login Validation
- */
 const validateEmployeeLogin = [
     body('username').trim().notEmpty().withMessage('Username không được để trống'),
 
@@ -147,9 +127,6 @@ const validateEmployeeLogin = [
     validate,
 ];
 
-/**
- * Change Password Validation
- */
 const validateChangePassword = [
     body('oldPassword').notEmpty().withMessage('Mật khẩu cũ không được để trống'),
 

@@ -2,17 +2,31 @@ require('dotenv').config();
 const jwt = require('jsonwebtoken');
 const authorizationService = require('../services/authorizationService');
 
-const auth = async (req, res, next) => {
-    const whiteLists = ['/', '/customer/login', '/customer/register', '/employee/login'];
+const whiteLists = [
+    '/',
+    '/customer/login',
+    '/customer/register',
+    '/customer/forgot-password',
+    '/customer/reset-password',
+    '/employee/login',
+    '/oauth/google',
+    '/oauth/google/callback',
+    '/auth/refresh',
+    '/payment/momo/ipn',
+    '/payment/momo/callback',
+];
 
-    if (whiteLists.includes(req.path)) {
+const auth = async (req, res, next) => {
+    const isWhitelisted = whiteLists.some((path) => {
+        return req.path === path || req.path.startsWith(path + '/');
+    });
+
+    if (isWhitelisted) {
         return next();
     }
 
-    // Try to get token from HTTP-only cookie first, then fallback to Authorization header
     let token = req.cookies?.access_token;
 
-    // Fallback to Authorization header for backward compatibility
     if (!token && req.headers && req.headers.authorization) {
         token = req.headers.authorization.split(' ')[1];
     }
@@ -25,22 +39,26 @@ const auth = async (req, res, next) => {
         });
     }
 
-    // Verify token
     jwt.verify(token, process.env.JWT_SECRET, async (err, user) => {
         if (err) {
+            if (err.name === 'TokenExpiredError') {
+                return res.status(401).json({
+                    EC: -2,
+                    EM: 'Access token đã hết hạn, vui lòng refresh token',
+                    DT: { tokenExpired: true },
+                });
+            }
+
             return res.status(403).json({
                 EC: -1,
-                EM: 'Token hết hạn hoặc không hợp lệ',
+                EM: 'Token không hợp lệ',
                 DT: null,
             });
         }
         req.user = user;
 
-        // Xác định userType dựa trên có role hay không
-        // Employee có role, customer không có role
         if (user.role) {
             req.user.userType = 'employee';
-            // Load permissions cho employee dạng map { "orders.view": true, ... }
             try {
                 req.user.permissions = await authorizationService.getEffectivePermissionsMap(
                     user.id,

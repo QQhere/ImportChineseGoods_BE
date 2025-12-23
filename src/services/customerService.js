@@ -1,5 +1,6 @@
 require('dotenv').config();
 
+const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const sequelize = require('../config');
@@ -11,6 +12,7 @@ const { name } = require('ejs');
 const { validatePassword, sanitizePassword } = require('../utils/passwordValidator');
 const { SECURITY, PAGINATION } = require('../constants/businessRules');
 const logger = require('../config/logger');
+const tokenService = require('./tokenService');
 
 const saltRounds = SECURITY.BCRYPT_SALT_ROUNDS;
 
@@ -46,7 +48,6 @@ const createCustomerService = async (data) => {
             return responseCodes.PHONE_EXISTS;
         }
 
-        // Validate password strength
         const sanitizedPassword = sanitizePassword(data.password);
         const passwordValidation = validatePassword(sanitizedPassword);
 
@@ -80,45 +81,71 @@ const createCustomerService = async (data) => {
     }
 };
 
-const loginCustomerService = async (data) => {
+const loginCustomerService = async (data, req) => {
     try {
-        // fetch user by email
         const customer = await Customer.findOne({ where: { email: data.email } });
-        if (customer) {
-            //compare password
-            const match = await bcrypt.compare(data.password, customer.password);
-            if (!match) {
-                return responseCodes.INVALID_CREDENTIALS;
-            } else {
-                //create access token
-                const payload = {
-                    id: customer.id,
-                    email: customer.email,
-                    name: customer.name,
-                    role: 'customer',
-                };
-
-                const access_token = jwt.sign(payload, process.env.JWT_SECRET, {
-                    expiresIn: process.env.JWT_EXPIRE,
-                });
-
-                // Return token to be set as HTTP-only cookie by controller
-                return {
-                    ...responseCodes.LOGIN_SUCCESS,
-                    DT: {
-                        access_token,
-                        user: {
-                            id: customer.id,
-                            name: customer.name,
-                            email: customer.email,
-                            avatar: customer.avatar,
-                        },
-                    },
-                };
-            }
-        } else {
+        if (!customer) {
             return responseCodes.INVALID_CREDENTIALS;
         }
+
+        if (customer.locked_until && new Date() < customer.locked_until) {
+            return {
+                EC: -1,
+                EM: 'Tài khoản đã bị khóa tạm thời do đăng nhập sai quá nhiều lần',
+                DT: { locked_until: customer.locked_until },
+            };
+        }
+
+        if (!customer.password) {
+            return {
+                EC: -1,
+                EM: 'Tài khoản này sử dụng đăng nhập qua Google. Vui lòng sử dụng nút "Đăng nhập với Google".',
+                DT: null,
+            };
+        }
+
+        const match = await bcrypt.compare(data.password, customer.password);
+        if (!match) {
+            const newAttempts = (customer.failed_login_attempts || 0) + 1;
+            const updates = { failed_login_attempts: newAttempts };
+
+            if (newAttempts >= 5) {
+                updates.locked_until = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+            }
+
+            await customer.update(updates);
+            return responseCodes.INVALID_CREDENTIALS;
+        }
+
+        const ipAddress = req?.ip || req?.connection?.remoteAddress || null;
+        await customer.update({
+            failed_login_attempts: 0,
+            locked_until: null,
+            last_login_at: new Date(),
+            last_login_ip: ipAddress,
+        });
+
+        const { accessToken, refreshToken } = await tokenService.generateTokensForLogin(
+            customer,
+            'customer',
+            req
+        );
+
+        return {
+            ...responseCodes.LOGIN_SUCCESS,
+            DT: {
+                access_token: accessToken,
+                refresh_token: refreshToken,
+                user: {
+                    id: customer.id,
+                    name: customer.name,
+                    email: customer.email,
+                    avatar: customer.avatar,
+                    auth_provider: customer.auth_provider,
+                    email_verified: customer.email_verified,
+                },
+            },
+        };
     } catch (error) {
         logger.logError('Customer service error', error);
         return responseCodes.SERVER_ERROR;
@@ -309,6 +336,200 @@ const changePasswordService = async (id, data) => {
     }
 };
 
+const refreshTokenService = async (refreshToken, req) => {
+    try {
+        const result = await tokenService.rotateRefreshToken(
+            refreshToken,
+            req?.headers['user-agent'],
+            req?.ip
+        );
+
+        if (!result) {
+            return {
+                EC: -1,
+                EM: 'Refresh token không hợp lệ hoặc đã hết hạn',
+                DT: null,
+            };
+        }
+
+        let user;
+        if (result.userType === 'customer') {
+            user = await Customer.findByPk(result.userId);
+        } else {
+            user = await Employee.findByPk(result.userId);
+        }
+
+        if (!user) {
+            return {
+                EC: -1,
+                EM: 'Người dùng không tồn tại',
+                DT: null,
+            };
+        }
+
+        const accessTokenPayload = {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+        };
+
+        if (result.userType === 'employee') {
+            accessTokenPayload.username = user.username;
+            accessTokenPayload.role = user.role;
+        }
+
+        const accessToken = tokenService.generateAccessToken(accessTokenPayload);
+
+        return {
+            EC: 0,
+            EM: 'Refresh token thành công',
+            DT: {
+                access_token: accessToken,
+                refresh_token: result.refreshToken,
+                user_type: result.userType,
+            },
+        };
+    } catch (error) {
+        logger.logError('Refresh token error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const logoutService = async (refreshToken) => {
+    try {
+        if (refreshToken) {
+            await tokenService.revokeRefreshToken(refreshToken);
+        }
+        return {
+            EC: 0,
+            EM: 'Đăng xuất thành công',
+            DT: null,
+        };
+    } catch (error) {
+        logger.logError('Logout error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const forgotPasswordService = async (email) => {
+    try {
+        const customer = await Customer.findOne({ where: { email } });
+
+        if (!customer) {
+            return {
+                EC: 0,
+                EM: 'Nếu email tồn tại trong hệ thống, bạn sẽ nhận được link đặt lại mật khẩu',
+                DT: null,
+            };
+        }
+
+        if (customer.auth_provider !== 'local' && customer.auth_provider !== 'mixed') {
+            return {
+                EC: 0,
+                EM: 'Nếu email tồn tại trong hệ thống, bạn sẽ nhận được link đặt lại mật khẩu',
+                DT: null,
+            };
+        }
+
+        const resetToken = crypto.randomBytes(32).toString('hex');
+        const hashedToken = crypto.createHash('sha256').update(resetToken).digest('hex');
+
+        await customer.update({
+            password_reset_token: hashedToken,
+            password_reset_expires: new Date(Date.now() + 60 * 60 * 1000),
+        });
+
+        return {
+            EC: 0,
+            EM: 'Nếu email tồn tại trong hệ thống, bạn sẽ nhận được link đặt lại mật khẩu',
+            DT: {
+                resetToken,
+                email: customer.email,
+                name: customer.name,
+            },
+        };
+    } catch (error) {
+        logger.logError('Forgot password error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const resetPasswordService = async (token, newPassword) => {
+    try {
+        const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+
+        const customer = await Customer.findOne({
+            where: {
+                password_reset_token: hashedToken,
+                password_reset_expires: { [Op.gt]: new Date() },
+            },
+        });
+
+        if (!customer) {
+            return {
+                EC: -1,
+                EM: 'Token không hợp lệ hoặc đã hết hạn',
+                DT: null,
+            };
+        }
+
+        const sanitizedPassword = sanitizePassword(newPassword);
+        const passwordValidation = validatePassword(sanitizedPassword);
+
+        if (!passwordValidation.isValid) {
+            return {
+                EC: -1,
+                EM: 'Mật khẩu không đủ mạnh',
+                DT: { errors: passwordValidation.errors },
+            };
+        }
+
+        const hashPassword = await bcrypt.hash(sanitizedPassword, saltRounds);
+
+        await customer.update({
+            password: hashPassword,
+            password_reset_token: null,
+            password_reset_expires: null,
+            auth_provider:
+                customer.auth_provider === 'google' ? 'mixed' : customer.auth_provider,
+        });
+
+        await tokenService.revokeAllUserTokens(customer.id, 'customer');
+
+        return {
+            EC: 0,
+            EM: 'Đặt lại mật khẩu thành công',
+            DT: null,
+        };
+    } catch (error) {
+        logger.logError('Reset password error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const getCustomerInfoService = async (userId) => {
+    try {
+        const customer = await Customer.findByPk(userId, {
+            attributes: { exclude: ['password', 'password_reset_token', 'password_reset_expires'] },
+        });
+
+        if (!customer) {
+            return responseCodes.ACCOUNT_NOT_FOUND;
+        }
+
+        return {
+            EC: 0,
+            EM: 'Lấy thông tin thành công',
+            DT: {
+                user: customer,
+            },
+        };
+    } catch (error) {
+        logger.logError('Get customer info error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
 module.exports = {
     createCustomerService,
     loginCustomerService,
@@ -319,4 +540,9 @@ module.exports = {
     searchCustomerService,
     editInfoService,
     changePasswordService,
+    refreshTokenService,
+    logoutService,
+    forgotPasswordService,
+    resetPasswordService,
+    getCustomerInfoService,
 };

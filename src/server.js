@@ -7,7 +7,7 @@ const router = require('./routes/v1');
 const cors = require('cors');
 
 const app = express();
-const port = process.env.PORT || 8888;
+const port = process.env.PORT || 8080;
 
 // Security headers with Helmet
 app.use(
@@ -27,8 +27,6 @@ app.use(
 //config cors
 const allowedOrigins = [
     'http://localhost:3000',
-    'http://localhost:5173',
-    'http://localhost:5174',
     process.env.FRONTEND_URL,
     process.env.ADMIN_URL,
 ].filter(Boolean);
@@ -64,6 +62,10 @@ app.use(express.urlencoded({ extended: true })); // for form data
 
 //config cookie parser
 app.use(cookieParser());
+
+// Passport configuration for OAuth
+const passport = require('./config/passport');
+app.use(passport.initialize());
 
 //input sanitization middleware
 const { sanitizeAll } = require('./middleware/sanitization');

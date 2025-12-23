@@ -8,7 +8,6 @@ module.exports = (sequelize) => {
                 as: 'sales',
             });
 
-            // Default warehouse association for multi-warehouse system
             Customer.belongsTo(models.Warehouse, {
                 foreignKey: 'default_warehouse_id',
                 as: 'defaultWarehouse',
@@ -39,6 +38,16 @@ module.exports = (sequelize) => {
                 foreignKey: 'customer_id',
                 as: 'products',
             });
+
+            Customer.hasMany(models.OAuthAccount, {
+                foreignKey: 'customer_id',
+                as: 'oauthAccounts',
+            });
+
+            Customer.hasMany(models.MomoTransaction, {
+                foreignKey: 'customer_id',
+                as: 'momoTransactions',
+            });
         }
     }
 
@@ -60,7 +69,7 @@ module.exports = (sequelize) => {
             },
             phone: {
                 type: DataTypes.STRING,
-                allowNull: false,
+                allowNull: true,
                 unique: true,
             },
             address: {
@@ -69,7 +78,39 @@ module.exports = (sequelize) => {
             },
             password: {
                 type: DataTypes.STRING,
-                allowNull: false,
+                allowNull: true,
+            },
+            auth_provider: {
+                type: DataTypes.ENUM('local', 'google', 'mixed'),
+                defaultValue: 'local',
+            },
+            email_verified: {
+                type: DataTypes.BOOLEAN,
+                defaultValue: false,
+            },
+            last_login_at: {
+                type: DataTypes.DATE,
+                allowNull: true,
+            },
+            last_login_ip: {
+                type: DataTypes.STRING(45),
+                allowNull: true,
+            },
+            failed_login_attempts: {
+                type: DataTypes.INTEGER,
+                defaultValue: 0,
+            },
+            locked_until: {
+                type: DataTypes.DATE,
+                allowNull: true,
+            },
+            password_reset_token: {
+                type: DataTypes.STRING(255),
+                allowNull: true,
+            },
+            password_reset_expires: {
+                type: DataTypes.DATE,
+                allowNull: true,
             },
             is_active: {
                 type: DataTypes.BOOLEAN,
@@ -120,7 +161,6 @@ module.exports = (sequelize) => {
                     key: 'id',
                 },
                 onDelete: 'SET NULL',
-                comment: 'Kho đích mặc định của khách hàng (Việt Nam)',
             },
         },
         {

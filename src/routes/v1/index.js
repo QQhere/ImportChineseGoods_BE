@@ -5,6 +5,10 @@ const router = express.Router();
 router.all('*', auth);
 const defaultRoutes = [
     {
+        path: '/auth',
+        route: require('./auth.js'),
+    },
+    {
         path: '/customer',
         route: require('./customer.js'),
     },
@@ -84,7 +88,13 @@ const defaultRoutes = [
         path: '/permissions',
         route: require('./permission.js'),
     },
+    {
+        path: '/payment',
+        route: require('./payment.js'),
+    },
 ];
+
+router.use('/oauth', require('./oauth.js'));
 defaultRoutes.forEach((route) => {
     router.use(route.path, route.route);
 });

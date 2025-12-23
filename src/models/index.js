@@ -1,4 +1,3 @@
-//index
 module.exports = [
     require('./anonymousConsignment'),
     require('./bol'),
@@ -17,4 +16,7 @@ module.exports = [
     require('./orderReturn'),
     require('./rolePermission'),
     require('./employeePermission'),
+    require('./oauthAccount'),
+    require('./momoTransaction'),
+    require('./refreshToken'),
 ];

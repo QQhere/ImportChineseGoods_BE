@@ -8,8 +8,21 @@ const {
     getCustomerByIdService,
     searchCustomerService,
     editInfoService,
+    refreshTokenService,
+    logoutService,
+    forgotPasswordService,
+    resetPasswordService,
+    getCustomerInfoService,
 } = require('../services/customerService');
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
+const emailService = require('../services/emailService');
+
+const getCookieOptions = (maxAge) => ({
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge,
+});
 
 const createCustomer = async (req, res) => {
     const { name, email, phone, password } = req.body;
@@ -27,30 +40,17 @@ const handleLogin = async (req, res) => {
         return badRequestResponse(res, 'Thiếu thông tin bắt buộc');
     }
 
-    const result = await loginCustomerService(req.body);
+    const result = await loginCustomerService(req.body, req);
 
-    // If login successful, set HTTP-only cookie
     if (result.EC === 0 && result.DT?.access_token) {
-        const cookieOptions = {
-            httpOnly: true, // Cannot be accessed by JavaScript
-            secure: process.env.NODE_ENV === 'production', // HTTPS only in production
-            sameSite: 'lax', // CSRF protection
-            maxAge: 24 * 60 * 60 * 1000, // 24 hours
-        };
-
-        res.cookie('access_token', result.DT.access_token, cookieOptions);
-
-        // Remove token from response body for security
-        const responseData = {
-            ...result.DT,
-            access_token: undefined, // Don't send token in response
-        };
+        res.cookie('access_token', result.DT.access_token, getCookieOptions(15 * 60 * 1000));
+        res.cookie('refresh_token', result.DT.refresh_token, getCookieOptions(30 * 24 * 60 * 60 * 1000));
 
         return res.status(result.status || 200).json({
             EC: result.EC,
             EM: result.EM,
             DT: {
-                user: responseData.user,
+                user: result.DT.user,
             },
         });
     }
@@ -132,12 +132,17 @@ const changePassword = async (req, res) => {
 
 const handleLogout = async (req, res) => {
     try {
-        // Clear the HTTP-only cookie
-        res.clearCookie('access_token', {
+        const refreshToken = req.cookies?.refresh_token;
+        await logoutService(refreshToken);
+
+        const clearOptions = {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
             sameSite: 'lax',
-        });
+        };
+
+        res.clearCookie('access_token', clearOptions);
+        res.clearCookie('refresh_token', clearOptions);
 
         return res.status(200).json({
             EC: 0,
@@ -153,10 +158,85 @@ const handleLogout = async (req, res) => {
     }
 };
 
+const handleRefreshToken = async (req, res) => {
+    const refreshToken = req.cookies?.refresh_token;
+
+    if (!refreshToken) {
+        return res.status(401).json({
+            EC: -1,
+            EM: 'Refresh token không được cung cấp',
+            DT: null,
+        });
+    }
+
+    const result = await refreshTokenService(refreshToken, req);
+
+    if (result.EC === 0) {
+        res.cookie('access_token', result.DT.access_token, getCookieOptions(15 * 60 * 1000));
+        res.cookie('refresh_token', result.DT.refresh_token, getCookieOptions(30 * 24 * 60 * 60 * 1000));
+
+        return res.status(200).json({
+            EC: 0,
+            EM: result.EM,
+            DT: { user_type: result.DT.user_type },
+        });
+    }
+
+    res.clearCookie('access_token');
+    res.clearCookie('refresh_token');
+
+    return res.status(401).json(result);
+};
+
+const handleForgotPassword = async (req, res) => {
+    const { email } = req.body;
+
+    if (!email) {
+        return badRequestResponse(res, 'Email là bắt buộc');
+    }
+
+    const result = await forgotPasswordService(email);
+
+    if (result.DT?.resetToken) {
+        try {
+            const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${result.DT.resetToken}`;
+            await emailService.sendPasswordResetEmail(result.DT.email, result.DT.name, resetUrl);
+        } catch (error) {
+            console.error('Error sending password reset email:', error);
+        }
+    }
+
+    return res.status(200).json({
+        EC: 0,
+        EM: 'Nếu email tồn tại trong hệ thống, bạn sẽ nhận được link đặt lại mật khẩu',
+        DT: null,
+    });
+};
+
+const handleResetPassword = async (req, res) => {
+    const { token, password } = req.body;
+
+    if (!token || !password) {
+        return badRequestResponse(res, 'Thiếu thông tin bắt buộc');
+    }
+
+    const result = await resetPasswordService(token, password);
+    return handleServiceResponse(res, result);
+};
+
+const getCustomerInfo = async (req, res) => {
+    const result = await getCustomerInfoService(req.user.id);
+    return handleServiceResponse(res, result);
+};
+
 module.exports = {
     createCustomer,
     handleLogin,
     handleLogout,
+    handleRefreshToken,
+    handleForgotPassword,
+    handleResetPassword,
+    getCustomerInfo,
     getAllCustomer,
     getCustomerById,
     updateCustomer,
