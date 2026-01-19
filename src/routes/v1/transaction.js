@@ -10,7 +10,6 @@ const {
     getTransactionByCustomerId,
     queryTransaction,
     updateRecordDate,
-    getRevenueReport,
 } = require('../../controllers/transactionController');
 const checkRole = require('../../middleware/checkRole');
 const { checkPermission } = require('../../middleware/checkPermission');
@@ -67,8 +66,6 @@ router.get(
     getTransactionsByStatus
 );
 router.get('/query', checkPermission(PERMISSIONS.TRANSACTIONS.VIEW), queryTransaction);
-
-router.get('/revenue-report', checkPermission(PERMISSIONS.STATISTICS.VIEW), getRevenueReport);
 
 router.put('/:id/record-date', checkPermission(PERMISSIONS.TRANSACTIONS.EDIT), updateRecordDate);
 

@@ -194,7 +194,7 @@ const updateBOLService = async (user, bol_code, data) => {
                 currentWarehouseId,
                 warehouseRegion,
                 null,
-                returnOrder.destination_warehouse_id
+                returnOrder.warehouse_id
             );
             entityToUpdate = returnOrder;
         }
@@ -214,16 +214,27 @@ const updateBOLService = async (user, bol_code, data) => {
         );
 
         if (entityToUpdate) {
-            const updateData = {
-                status: newStatus,
-                weight: data?.weight,
-            };
+            if (entityType === 'return') {
+                // Đơn trả hàng: cập nhật return_status thay vì status
+                const returnUpdateData = {
+                    return_status: newStatus === BOL_STATUS.DESTINATION_WAREHOUSE_RECEIVED ? 'received' : 'shipping',
+                };
+                if (newStatus === BOL_STATUS.DESTINATION_WAREHOUSE_RECEIVED) {
+                    returnUpdateData.received_at = new Date();
+                }
+                await entityToUpdate.update(returnUpdateData, { transaction, user });
+            } else {
+                const updateData = {
+                    status: newStatus,
+                    weight: data?.weight,
+                };
 
-            if (entityType !== 'anonymous') {
-                updateData.current_warehouse_id = currentWarehouseId;
+                if (entityType !== 'anonymous') {
+                    updateData.current_warehouse_id = currentWarehouseId;
+                }
+
+                await entityToUpdate.update(updateData, { transaction, user });
             }
-
-            await entityToUpdate.update(updateData, { transaction, user });
         }
 
         await transaction.commit();
@@ -401,6 +412,24 @@ const searchBOLService = async (query, page, pageSize) => {
                 as: 'anonymous',
                 attributes: ['id'],
                 include: [{ model: History, as: 'histories' }],
+            },
+            {
+                model: OrderReturn,
+                as: 'orderReturn',
+                attributes: ['id', 'order_id', 'consignment_id'],
+                include: [
+                    { model: History, as: 'histories' },
+                    {
+                        model: Order,
+                        as: 'order',
+                        attributes: ['customer_id'],
+                    },
+                    {
+                        model: Consignment,
+                        as: 'consignment',
+                        attributes: ['customer_id'],
+                    },
+                ],
             },
         ];
 
@@ -651,6 +680,17 @@ const undoBOLService = async (user, bol_code) => {
                         },
                     ],
                 },
+                {
+                    model: OrderReturn,
+                    as: 'orderReturn',
+                    attributes: ['id'],
+                    include: [
+                        {
+                            model: History,
+                            as: 'histories',
+                        },
+                    ],
+                },
             ],
             transaction,
         });
@@ -660,36 +700,65 @@ const undoBOLService = async (user, bol_code) => {
         }
 
         let previousStatus = null;
+        let entityType = null;
 
         if (bol.order && bol.order.histories.length > 1) {
+            entityType = 'order';
             const sortedHistories = [...bol.order.histories].reverse();
-            previousStatus = sortedHistories[1]?.status;
+            previousStatus = sortedHistories[1]?.new_status;
         } else if (bol.consignment && bol.consignment.histories.length > 1) {
+            entityType = 'consignment';
             const sortedHistories = [...bol.consignment.histories].reverse();
-            previousStatus = sortedHistories[1]?.status;
+            previousStatus = sortedHistories[1]?.new_status;
         } else if (bol.anonymous && bol.anonymous.histories.length > 1) {
+            entityType = 'anonymous';
             const sortedHistories = [...bol.anonymous.histories].reverse();
-            previousStatus = sortedHistories[1]?.status;
+            previousStatus = sortedHistories[1]?.new_status;
+        } else if (bol.orderReturn) {
+            entityType = 'return';
+            // Lọc history có status_type là return_status
+            const returnHistories = bol.orderReturn.histories.filter(
+                (h) => h.metadata?.status_type === 'return_status'
+            );
+            if (returnHistories.length > 1) {
+                const sortedHistories = [...returnHistories].reverse();
+                previousStatus = sortedHistories[1]?.new_status;
+            } else {
+                // Nếu chỉ có 1 history, trả về trạng thái shipping (trước khi nhận hàng)
+                previousStatus = 'shipping';
+            }
         }
 
         if (previousStatus) {
-            await bol.update({ status: previousStatus }, { transaction });
-
             if (bol.order_id) {
+                await bol.update({ status: previousStatus }, { transaction });
                 const order = await Order.findOne({ where: { id: bol.order_id }, transaction });
                 await order.update({ status: previousStatus }, { user, transaction });
             } else if (bol.consignment_id) {
+                await bol.update({ status: previousStatus }, { transaction });
                 const consignment = await Consignment.findOne({
                     where: { id: bol.consignment_id },
                     transaction,
                 });
                 await consignment.update({ status: previousStatus }, { user, transaction });
             } else if (bol.anonymous_id) {
+                await bol.update({ status: previousStatus }, { transaction });
                 const anonymous = await AnonymousConsignment.findOne({
                     where: { id: bol.anonymous_id },
                     transaction,
                 });
                 await anonymous.update({ status: previousStatus }, { user, transaction });
+            } else if (bol.return_id) {
+                // BOL của đơn trả hàng: revert BOL về shop_shipping, revert return_status
+                await bol.update({ status: BOL_STATUS.SHOP_SHIPPING }, { transaction });
+                const orderReturn = await OrderReturn.findOne({
+                    where: { id: bol.return_id },
+                    transaction,
+                });
+                await orderReturn.update(
+                    { return_status: previousStatus, received_at: null },
+                    { user, transaction }
+                );
             }
         } else {
             return await deleteBOLService(bol_code, transaction);

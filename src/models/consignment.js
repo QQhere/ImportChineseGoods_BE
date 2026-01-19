@@ -159,16 +159,6 @@ module.exports = (sequelize) => {
                 defaultValue: 'unpaid',
             },
 
-            storage_days: {
-                type: DataTypes.INTEGER,
-                allowNull: false,
-                defaultValue: 0,
-            },
-            is_storage_warning: {
-                type: DataTypes.BOOLEAN,
-                allowNull: false,
-                defaultValue: false,
-            },
         },
         {
             timestamps: true,
@@ -247,12 +237,23 @@ module.exports = (sequelize) => {
         const Employee = sequelize.models.Employee;
 
         if (consignment._previousDataValues.status !== consignment.status) {
+            const Warehouse = sequelize.models.Warehouse;
             const employeeId = options?.user?.id || null;
             let employeeName = null;
 
             if (employeeId) {
                 const employee = await Employee.findByPk(employeeId);
                 employeeName = employee?.name || null;
+            }
+
+            // Tạo note với thông tin kho nếu status liên quan đến kho
+            let note = `Đơn ký gửi ${consignment.id} chuyển từ ${consignment._previousDataValues.status} sang ${consignment.status}`;
+            const warehouseStatuses = ['cn_warehouse', 'vn_warehouse'];
+            if (warehouseStatuses.includes(consignment.status) && consignment.current_warehouse_id) {
+                const warehouse = await Warehouse.findByPk(consignment.current_warehouse_id);
+                if (warehouse) {
+                    note = `Đơn ký gửi ${consignment.id} về kho ${warehouse.name} - ${consignment.status}`;
+                }
             }
 
             await History.create(
@@ -266,7 +267,7 @@ module.exports = (sequelize) => {
                     employee_name: employeeName,
                     performed_by: employeeId ? 'employee' : 'system',
                     action_time: new Date(),
-                    note: `Đơn ký gửi ${consignment.id} chuyển từ ${consignment._previousDataValues.status} sang ${consignment.status}`,
+                    note,
                 },
                 { transaction: options.transaction }
             );

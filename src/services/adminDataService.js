@@ -6,6 +6,7 @@ const Consignment = sequelize.models.Consignment;
 const Complaint = sequelize.models.Complaint;
 const DeliveryNote = sequelize.models.DeliveryNote;
 const Customer = sequelize.models.Customer;
+const Employee = sequelize.models.Employee;
 const BOL = sequelize.models.BOL;
 const History = sequelize.models.History;
 const responseCodes = require('../utils/responseTypes');
@@ -136,6 +137,28 @@ const getAllCustomerService = async () => {
             ...responseCodes.GET_DATA_SUCCESS,
             DT: {
                 customers,
+            },
+        };
+    } catch (error) {
+        logger.logError('AdminData service error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const getAllEmployeeService = async () => {
+    try {
+        const employees = await Employee.findAll({
+            attributes: ['id', 'name', 'role'],
+            where: {
+                is_active: true,
+            },
+            order: [['name', 'ASC']],
+        });
+
+        return {
+            ...responseCodes.GET_DATA_SUCCESS,
+            DT: {
+                employees,
             },
         };
     } catch (error) {
@@ -406,6 +429,7 @@ const getChartDataService = async (days = 30) => {
 module.exports = {
     getOverviewService,
     getAllCustomerService,
+    getAllEmployeeService,
     getCustomerService,
     getOrderByCustomerService,
     getChartDataService,

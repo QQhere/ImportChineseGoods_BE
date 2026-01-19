@@ -182,6 +182,11 @@ module.exports = (sequelize) => {
                 type: DataTypes.TEXT,
                 allowNull: true,
             },
+            inspection_images: {
+                type: DataTypes.JSON,
+                allowNull: true,
+                defaultValue: [],
+            },
             inspected_by: {
                 type: DataTypes.INTEGER,
                 allowNull: true,
@@ -384,6 +389,44 @@ module.exports = (sequelize) => {
                         refunded_amount: orderReturn.refunded_amount,
                     },
                     note: `${getStatusLabel(orderReturn.refund_status)} - Số tiền: ${formattedAmount}đ`,
+                },
+                { transaction: options.transaction }
+            );
+        }
+
+        // Track info changes (pickup_address, pickup_contact_name, pickup_contact_phone, staff_note, customer_note, reason)
+        const trackedFields = {
+            pickup_address: 'Địa chỉ lấy hàng',
+            pickup_contact_name: 'Người liên hệ',
+            pickup_contact_phone: 'SĐT liên hệ',
+            staff_note: 'Ghi chú nhân viên',
+            customer_note: 'Ghi chú khách hàng',
+            reason: 'Lý do',
+        };
+
+        const changedFields = [];
+        for (const [field, label] of Object.entries(trackedFields)) {
+            if (previousData[field] !== orderReturn[field]) {
+                changedFields.push(label);
+            }
+        }
+
+        if (changedFields.length > 0 && !options.skipInfoChangeHistory) {
+            await History.create(
+                {
+                    ...baseHistoryData,
+                    metadata: {
+                        changed_fields: changedFields,
+                        changes: Object.fromEntries(
+                            Object.entries(trackedFields)
+                                .filter(([field]) => previousData[field] !== orderReturn[field])
+                                .map(([field, label]) => [
+                                    field,
+                                    { old: previousData[field], new: orderReturn[field] },
+                                ])
+                        ),
+                    },
+                    note: `Cập nhật thông tin đơn: ${changedFields.join(', ')}`,
                 },
                 { transaction: options.transaction }
             );

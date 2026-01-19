@@ -18,10 +18,15 @@ const normalQuery = async (query) => {
         conditions.create_at = { [Op.between]: query.dateRange };
     }
 
-    if (query?.employee && query.employee !== 'all') {
+    // Filter theo khách hàng cụ thể
+    if (query?.customer && query.customer !== 'all') {
+        conditions.customer_id = query.customer;
+    }
+    // Filter theo nhân viên phụ trách (employee_id của khách hàng)
+    else if (query?.employee && query.employee !== 'all') {
         const customerIds = await Customer.findAll({
             attributes: ['id'],
-            where: { sales_id: query.employee },
+            where: { employee_id: query.employee },
         });
 
         const customerIdList = customerIds.map((c) => c.id);
@@ -106,7 +111,14 @@ const getOrderService = async (query, page, pageSize) => {
             replacements.toDate = query.dateRange[1];
         }
 
-        if (query.employee && query.employee !== 'all') {
+        // Filter theo khách hàng cụ thể
+        if (query.customer && query.customer !== 'all') {
+            whereClauseOrder.push('o.customer_id = :customerId');
+            whereClauseConsignment.push('csg.customer_id = :customerId');
+            replacements.customerId = query.customer;
+        }
+        // Filter theo nhân viên phụ trách
+        else if (query.employee && query.employee !== 'all') {
             if (conditions.customer_id && conditions.customer_id[Op.in]) {
                 whereClauseOrder.push('o.customer_id IN (:customerIds)');
                 whereClauseConsignment.push('csg.customer_id IN (:customerIds)');
@@ -654,7 +666,7 @@ const debtStatisticsService = async (query, page, pageSize) => {
         const conditions = {};
 
         if (query.employee && query.employee !== 'all') {
-            conditions.sales_id = query.employee;
+            conditions.employee_id = query.employee;
         }
 
         conditions.balance = {
@@ -667,7 +679,7 @@ const debtStatisticsService = async (query, page, pageSize) => {
             include: [
                 {
                     model: Employee,
-                    as: 'sales',
+                    as: 'employee',
                     attributes: ['name'],
                 },
             ],

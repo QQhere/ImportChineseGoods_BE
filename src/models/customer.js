@@ -4,8 +4,8 @@ module.exports = (sequelize) => {
     class Customer extends Model {
         static associate(models) {
             Customer.belongsTo(models.Employee, {
-                foreignKey: 'sales_id',
-                as: 'sales',
+                foreignKey: 'employee_id',
+                as: 'employee',
             });
 
             Customer.belongsTo(models.Warehouse, {
@@ -42,11 +42,6 @@ module.exports = (sequelize) => {
             Customer.hasMany(models.OAuthAccount, {
                 foreignKey: 'customer_id',
                 as: 'oauthAccounts',
-            });
-
-            Customer.hasMany(models.MomoTransaction, {
-                foreignKey: 'customer_id',
-                as: 'momoTransactions',
             });
         }
     }
@@ -120,7 +115,7 @@ module.exports = (sequelize) => {
                 type: DataTypes.DECIMAL(15, 0),
                 defaultValue: 0,
             },
-            sales_id: {
+            employee_id: {
                 type: DataTypes.INTEGER,
                 allowNull: true,
                 references: {

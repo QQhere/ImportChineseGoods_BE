@@ -62,7 +62,7 @@ const getAllCustomer = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const pageSize = parseInt(req.query.pageSize) || 50;
 
-    const result = await getAllCustomerService(page, pageSize);
+    const result = await getAllCustomerService(page, pageSize, req.user);
     return handleServiceResponse(res, result);
 };
 
@@ -73,7 +73,7 @@ const getCustomerById = async (req, res) => {
 
 const updateCustomer = async (req, res) => {
     const data = {
-        sales_id: req.body?.sales_id,
+        employee_id: req.body?.employee_id,
         purchase_discount: req.body?.purchase_discount,
         shipping_discount: req.body?.shipping_discount,
         note: req.body?.note,
@@ -103,7 +103,7 @@ const searchCustomer = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const pageSize = parseInt(req.query.pageSize) || 50;
 
-    const result = await searchCustomerService(req.query, page, pageSize);
+    const result = await searchCustomerService(req.query, page, pageSize, req.user);
     return handleServiceResponse(res, result);
 };
 

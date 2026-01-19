@@ -103,26 +103,67 @@ const depositTransactionService = async (user, data) => {
             { dbTransaction }
         );
 
+        if (!order) {
+            await dbTransaction.rollback();
+            return responseCodes.NOT_FOUND;
+        }
+
         const deposit = Math.round(
             (customer.deposit_rate / 100) * order.commodity_money * order.applicable_rate -
                 order.amount_paid
         );
         if (data.value !== deposit) {
+            await dbTransaction.rollback();
             return responseCodes.INVALID;
         }
 
-        if (customer.balance < data.value) {
-            return responseCodes.BALANCE_NOT_ENOUGH;
-        } else {
-            data.balance_after = parseInt(customer.balance, 10) - parseInt(data.value, 10);
+        const paymentMethod = data.payment_method || 'balance';
+
+        // Thanh toán qua ví điện tử (Momo)
+        if (paymentMethod === 'e_wallet') {
+            await dbTransaction.rollback();
+            const momoService = require('./momoService');
+            const momoResult = await momoService.createPaymentRequest({
+                customerId: user.id,
+                amount: data.value,
+                orderInfo: `Đặt cọc đơn hàng ${order.id}`,
+                orderType: 'order_deposit',
+                orderId: order.id,
+            });
+
+            if (!momoResult.success) {
+                return {
+                    ...responseCodes.SERVER_ERROR,
+                    EM: momoResult.message || 'Không thể tạo yêu cầu thanh toán Momo',
+                };
+            }
+
+            return {
+                ...responseCodes.SUCCESS,
+                EM: 'Vui lòng hoàn tất thanh toán qua MoMo',
+                DT: {
+                    paymentMethod: 'e_wallet',
+                    payUrl: momoResult.data.payUrl,
+                    momoOrderId: momoResult.data.momoOrderId,
+                },
+            };
         }
+
+        // Thanh toán qua số dư ví
+        if (customer.balance < data.value) {
+            await dbTransaction.rollback();
+            return responseCodes.BALANCE_NOT_ENOUGH;
+        }
+
+        data.balance_after = parseInt(customer.balance, 10) - parseInt(data.value, 10);
         data.customer_id = user.id;
         data.type = 'receipt';
         data.category = 'payment';
+        data.payment_method = 'balance';
         data.content = 'Đặt cọc đơn hàng ' + order.id;
         data.order_id = order.id;
-
         data.status = 'completed';
+
         const amount_paid = order.amount_paid + data.value;
 
         await customer.update({ balance: data.balance_after }, { dbTransaction });
@@ -133,6 +174,7 @@ const depositTransactionService = async (user, data) => {
         return {
             ...responseCodes.CREATE_TRANSACTION_SUCCESS,
             DT: {
+                paymentMethod: 'balance',
                 transaction: result,
             },
         };
@@ -149,6 +191,7 @@ const paymentTransactionService = async (data, transaction) => {
         data.balance_after = parseInt(customer.balance, 10) - parseInt(data.value, 10);
         data.type = 'receipt';
         data.category = data.category || 'payment';
+        data.payment_method = data.payment_method || 'balance';
         data.status = 'completed';
 
         await Transaction.create(data, { transaction });
@@ -338,6 +381,7 @@ const cancelTransactionService = async (user, id) => {
                     customer_id: transaction.customer_id,
                     type: 'receipt',
                     category: 'refund',
+                    payment_method: 'balance',
                     value: transactionValue,
                     status: 'completed',
                     content: `Hoàn tiền do yêu cầu rút tiền #${transaction.id} bị hủy`,
@@ -528,88 +572,6 @@ const updateRecordDateService = async (user, id, recordDate) => {
     }
 };
 
-const getRevenueReportService = async (query) => {
-    try {
-        const conditions = {
-            status: 'completed',
-        };
-
-        if (query?.dateRange) {
-            const fromDate = new Date(query.dateRange[0]);
-            const toDate = new Date(query.dateRange[1]);
-
-            if (!isNaN(fromDate) && !isNaN(toDate)) {
-                conditions.record_date = {
-                    [Op.between]: [fromDate, toDate],
-                };
-            }
-        }
-
-        if (query?.customer_id) {
-            conditions.customer_id = query.customer_id;
-        }
-
-        const totalReceipt =
-            (await Transaction.sum('value', {
-                where: {
-                    ...conditions,
-                    type: 'receipt',
-                },
-            })) || 0;
-
-        const totalPayment =
-            (await Transaction.sum('value', {
-                where: {
-                    ...conditions,
-                    type: 'payment',
-                },
-            })) || 0;
-
-        const byCategory = await Transaction.findAll({
-            attributes: [
-                'type',
-                'category',
-                [sequelize.fn('SUM', sequelize.col('value')), 'total'],
-                [sequelize.fn('COUNT', sequelize.col('id')), 'count'],
-            ],
-            where: conditions,
-            group: ['type', 'category'],
-            raw: true,
-        });
-
-        const receiptTransactions = await Transaction.findAll({
-            where: {
-                ...conditions,
-                type: 'receipt',
-            },
-            include: [
-                {
-                    model: Customer,
-                    as: 'customer',
-                    attributes: ['id', 'name'],
-                },
-            ],
-            order: [['record_date', 'DESC']],
-        });
-
-        return {
-            ...responseCodes.GET_DATA_SUCCESS,
-            DT: {
-                summary: {
-                    totalReceipt,
-                    totalPayment,
-                    netRevenue: totalReceipt - totalPayment,
-                },
-                byCategory,
-                receiptTransactions,
-            },
-        };
-    } catch (error) {
-        logger.logError('Transaction service error', error);
-        return responseCodes.SERVER_ERROR;
-    }
-};
-
 module.exports = {
     withdrawTransactionService,
     createTransactionService,
@@ -624,5 +586,4 @@ module.exports = {
     getTransactionByCustomerIdService,
     queryTransactionService,
     updateRecordDateService,
-    getRevenueReportService,
 };

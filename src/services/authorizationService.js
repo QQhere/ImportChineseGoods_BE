@@ -144,7 +144,7 @@ class AuthorizationService {
             const roleDescriptions = {
                 admin: 'Quản trị viên - Có toàn quyền trong hệ thống',
                 accountant: 'Kế toán - Quản lý giao dịch và thống kê',
-                sales: 'Nhân viên kinh doanh - Quản lý khách hàng và đơn hàng',
+                sales: 'Cộng tác viên - Giới thiệu khách hàng và nhận hoa hồng',
                 order: 'Nhân viên đặt hàng - Xử lý đơn hàng và đơn ký gửi',
                 warehouse: 'Nhân viên kho - Quản lý kho và phiếu giao hàng',
             };

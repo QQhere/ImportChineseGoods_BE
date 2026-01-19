@@ -87,6 +87,14 @@ const getCustomerOrderReturns = async (req, res) => {
     return res.status(200).json(result);
 };
 
+const getCustomerOrderReturnById = async (req, res) => {
+    const customerId = req.user.id;
+    const { id } = req.params;
+
+    const result = await orderReturnService.getCustomerOrderReturnByIdService(customerId, id);
+    return res.status(200).json(result);
+};
+
 const customerUpdateReturnInfo = async (req, res) => {
     const customerId = req.user.id;
     const { id } = req.params;
@@ -118,6 +126,15 @@ const getRefundableAmount = async (req, res) => {
     return res.status(200).json(result);
 };
 
+const updateOrderReturnInfo = async (req, res) => {
+    const user = req.user;
+    const { id } = req.params;
+    const data = req.body;
+
+    const result = await orderReturnService.updateOrderReturnInfoService(user, id, data);
+    return res.status(200).json(result);
+};
+
 module.exports = {
     createOrderReturn,
     updateReturnStatus,
@@ -129,7 +146,9 @@ module.exports = {
     getOrderReturnByCode,
     getOrderReturnStats,
     getRefundableAmount,
+    updateOrderReturnInfo,
     getCustomerOrderReturns,
+    getCustomerOrderReturnById,
     customerUpdateReturnInfo,
     customerConfirmShipped,
 };

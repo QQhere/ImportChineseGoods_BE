@@ -42,11 +42,6 @@ module.exports = (sequelize) => {
                 foreignKey: 'employee_id',
                 as: 'employee',
             });
-
-            History.belongsTo(models.Warehouse, {
-                foreignKey: 'warehouse_id',
-                as: 'warehouse',
-            });
         }
     }
 
@@ -148,20 +143,6 @@ module.exports = (sequelize) => {
                 type: DataTypes.ENUM(...HISTORY_ACTOR_TYPE_VALUES),
                 allowNull: true,
                 defaultValue: 'employee',
-            },
-
-            warehouse_id: {
-                type: DataTypes.INTEGER,
-                references: {
-                    model: 'warehouses',
-                    key: 'id',
-                },
-                allowNull: true,
-                onDelete: 'SET NULL',
-            },
-            warehouse_name: {
-                type: DataTypes.STRING(100),
-                allowNull: true,
             },
 
             amount: {

@@ -51,11 +51,6 @@ module.exports = (sequelize) => {
                 as: 'bol',
             });
 
-            Order.hasMany(models.OrderWarehouseTracking, {
-                foreignKey: 'order_id',
-                as: 'warehouseTrackings',
-            });
-
             Order.hasMany(models.OrderReturn, {
                 foreignKey: 'order_id',
                 as: 'returns',
@@ -225,16 +220,6 @@ module.exports = (sequelize) => {
                 defaultValue: 'unpaid',
             },
 
-            storage_days: {
-                type: DataTypes.INTEGER,
-                allowNull: false,
-                defaultValue: 0,
-            },
-            is_storage_warning: {
-                type: DataTypes.BOOLEAN,
-                allowNull: false,
-                defaultValue: false,
-            },
         },
         {
             timestamps: true,
@@ -358,12 +343,23 @@ module.exports = (sequelize) => {
         }
         if (order._previousDataValues.status !== order.status) {
             const Employee = sequelize.models.Employee;
+            const Warehouse = sequelize.models.Warehouse;
             const employeeId = options.user?.id || null;
             let employeeName = null;
 
             if (employeeId) {
                 const employee = await Employee.findByPk(employeeId);
                 employeeName = employee?.name || null;
+            }
+
+            // Tạo note với thông tin kho nếu status liên quan đến kho
+            let note = `Đơn hàng ${order.id} chuyển từ ${order._previousDataValues.status} sang ${order.status}`;
+            const warehouseStatuses = ['cn_warehouse', 'vn_warehouse'];
+            if (warehouseStatuses.includes(order.status) && order.current_warehouse_id) {
+                const warehouse = await Warehouse.findByPk(order.current_warehouse_id);
+                if (warehouse) {
+                    note = `Đơn hàng ${order.id} về kho ${warehouse.name} - ${order.status}`;
+                }
             }
 
             await History.create(
@@ -377,7 +373,7 @@ module.exports = (sequelize) => {
                     employee_name: employeeName,
                     performed_by: employeeId ? 'employee' : 'system',
                     action_time: new Date(),
-                    note: `Đơn hàng ${order.id} chuyển từ ${order._previousDataValues.status} sang ${order.status}`,
+                    note,
                 },
                 { transaction: options.transaction }
             );

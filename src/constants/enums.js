@@ -55,7 +55,10 @@ const TRANSACTION_TYPE_VALUES = Object.values(TRANSACTION_TYPE);
 
 const PAYMENT_METHOD = {
     BALANCE: 'balance',
-    MOMO: 'momo',
+    BANK_TRANSFER: 'bank_transfer',
+    E_WALLET: 'e_wallet',
+    CREDIT_CARD: 'credit_card',
+    OTHER: 'other',
 };
 
 const PAYMENT_METHOD_VALUES = Object.values(PAYMENT_METHOD);
@@ -90,6 +93,7 @@ const PAYMENT_CATEGORIES = [
 ];
 
 const TRANSACTION_STATUS = {
+    PENDING: 'pending',
     PROCESSING: 'processing',
     COMPLETED: 'completed',
     CANCELLED: 'cancelled',

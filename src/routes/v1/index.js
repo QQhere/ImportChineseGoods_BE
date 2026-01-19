@@ -81,10 +81,6 @@ const defaultRoutes = [
         route: require('./orderReturn.js'),
     },
     {
-        path: '/storage-warning',
-        route: require('./storageWarning.js'),
-    },
-    {
         path: '/permissions',
         route: require('./permission.js'),
     },

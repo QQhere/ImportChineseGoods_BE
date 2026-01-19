@@ -10,8 +10,10 @@ const {
     getOrderReturnByCode,
     getOrderReturnStats,
     getRefundableAmount,
+    updateOrderReturnInfo,
     // Customer APIs
     getCustomerOrderReturns,
+    getCustomerOrderReturnById,
     customerUpdateReturnInfo,
     customerConfirmShipped,
 } = require('../../controllers/orderReturnController');
@@ -22,6 +24,7 @@ const { PERMISSIONS } = require('../../constants/permissions');
 const router = express.Router();
 
 router.get('/customer', checkRole('include', ['customer']), getCustomerOrderReturns);
+router.get('/customer/:id', checkRole('include', ['customer']), getCustomerOrderReturnById);
 router.put('/:id/shipping-info', checkRole('include', ['customer']), customerUpdateReturnInfo);
 router.put('/:id/confirm-shipped', checkRole('include', ['customer']), customerConfirmShipped);
 
@@ -32,6 +35,7 @@ router.get('/code/:returnCode', getOrderReturnByCode);
 router.get('/:id', checkPermission(PERMISSIONS.RETURNS.VIEW), getOrderReturnById);
 
 router.post('/', checkPermission(PERMISSIONS.RETURNS.CREATE), createOrderReturn);
+router.put('/:id/info', checkPermission(PERMISSIONS.RETURNS.EDIT), updateOrderReturnInfo);
 router.put('/:id/return-status', checkPermission(PERMISSIONS.RETURNS.EDIT), updateReturnStatus);
 router.put('/:id/inspect', checkPermission(PERMISSIONS.RETURNS.APPROVE), inspectReturn);
 router.put(

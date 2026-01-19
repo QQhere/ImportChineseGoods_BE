@@ -83,16 +83,10 @@ app.use('/v1/api/', router);
 
 require('./setup/setupDatabase')();
 
-// Start cron jobs
-const { startAllCronJobs } = require('./cron');
-
 (async () => {
     try {
         app.listen(port, () => {
             console.log(`Backend Nodejs App listening on port ${port}`);
-
-            // Start cron jobs after server is ready
-            startAllCronJobs();
         });
     } catch (error) {
         console.log('>>> Error connect to DB: ', error);

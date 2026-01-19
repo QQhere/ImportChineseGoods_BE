@@ -102,6 +102,21 @@ const createOrderReturnService = async (user, data) => {
             };
         }
 
+        // Nếu là return_refund và có warehouse_id, lấy thông tin kho để gán làm địa chỉ nhận hàng
+        let pickupInfo = {};
+        if (data.type === 'return_refund' && data.warehouse_id) {
+            const warehouse = await Warehouse.findByPk(data.warehouse_id, {
+                transaction: dbTransaction,
+            });
+            if (warehouse) {
+                pickupInfo = {
+                    pickup_address: warehouse.address || null,
+                    pickup_contact_name: warehouse.manager_name || warehouse.name,
+                    pickup_contact_phone: warehouse.phone || null,
+                };
+            }
+        }
+
         const orderReturn = await OrderReturn.create(
             {
                 order_id: data.order_id || null,
@@ -115,6 +130,7 @@ const createOrderReturnService = async (user, data) => {
                 staff_note: data.staff_note || null,
                 warehouse_id: data.warehouse_id || null,
                 created_by: user.id,
+                ...pickupInfo,
             },
             { transaction: dbTransaction, user }
         );
@@ -226,6 +242,7 @@ const inspectReturnService = async (user, id, data) => {
                 return_status: 'inspecting',
                 inspection_status: data.inspection_status,
                 inspection_note: data.inspection_note || null,
+                inspection_images: data.inspection_images || [],
                 inspected_by: user.id,
                 inspected_at: new Date(),
             },
@@ -290,15 +307,33 @@ const processRefundService = async (user, id, data) => {
             return { ...responseCodes.NOT_FOUND, EM: 'Không tìm thấy khách hàng' };
         }
 
-        const refundAmount = parseInt(data.refund_amount || orderReturn.refund_amount, 10);
+        // Nếu có điều chỉnh tổng số tiền hoàn, cập nhật trước
+        let currentRefundAmount = parseInt(orderReturn.refund_amount || 0, 10);
+        if (data.adjusted_refund_amount !== undefined && data.adjusted_refund_amount !== null) {
+            const adjustedAmount = parseInt(data.adjusted_refund_amount, 10);
+            // Không được nhỏ hơn số tiền đã hoàn
+            if (adjustedAmount < parseInt(orderReturn.refunded_amount || 0, 10)) {
+                await dbTransaction.rollback();
+                return {
+                    ...responseCodes.INVALID,
+                    EM: `Tổng số tiền hoàn không được nhỏ hơn số tiền đã hoàn (${parseInt(orderReturn.refunded_amount || 0, 10).toLocaleString('vi-VN')}đ)`,
+                };
+            }
+            currentRefundAmount = adjustedAmount;
+            // Cập nhật refund_amount
+            await orderReturn.update(
+                { refund_amount: adjustedAmount },
+                { transaction: dbTransaction, user, skipInfoChangeHistory: true }
+            );
+        }
+
+        const refundAmount = parseInt(data.refund_amount || 0, 10);
         if (refundAmount <= 0) {
             await dbTransaction.rollback();
             return { ...responseCodes.INVALID, EM: 'Số tiền hoàn phải lớn hơn 0' };
         }
 
-        const remainingRefund =
-            parseInt(orderReturn.refund_amount || 0, 10) -
-            parseInt(orderReturn.refunded_amount || 0, 10);
+        const remainingRefund = currentRefundAmount - parseInt(orderReturn.refunded_amount || 0, 10);
         if (refundAmount > remainingRefund) {
             await dbTransaction.rollback();
             return {
@@ -325,6 +360,7 @@ const processRefundService = async (user, id, data) => {
                 customer_id,
                 type: 'payment',
                 category: 'refund',
+                payment_method: 'balance',
                 value: refundAmount,
                 balance_after: newBalance,
                 status: 'completed',
@@ -343,7 +379,7 @@ const processRefundService = async (user, id, data) => {
         await customer.update({ balance: newBalance }, { transaction: dbTransaction });
 
         const newRefundedAmount = parseInt(orderReturn.refunded_amount || 0, 10) + refundAmount;
-        const isFullyRefunded = newRefundedAmount >= orderReturn.refund_amount;
+        const isFullyRefunded = newRefundedAmount >= currentRefundAmount;
 
         await orderReturn.update(
             {
@@ -504,6 +540,8 @@ const queryOrderReturnsService = async (user, query) => {
 
 const getOrderReturnByIdService = async (user, id) => {
     try {
+        const BOL = sequelize.models.BOL;
+
         const orderReturn = await OrderReturn.findOne({
             where: { id },
             include: [
@@ -522,6 +560,11 @@ const getOrderReturnByIdService = async (user, id) => {
                 { model: Employee, as: 'creator', attributes: ['id', 'name'] },
                 { model: Employee, as: 'inspector', attributes: ['id', 'name'] },
                 { model: Employee, as: 'refunder', attributes: ['id', 'name'] },
+                {
+                    model: BOL,
+                    as: 'bols',
+                    attributes: ['bol_code', 'status'],
+                },
                 {
                     model: History,
                     as: 'histories',
@@ -667,6 +710,59 @@ const getCustomerOrderReturnsService = async (customerId, page = 1, pageSize = 2
     }
 };
 
+const getCustomerOrderReturnByIdService = async (customerId, returnId) => {
+    try {
+        const BOL = sequelize.models.BOL;
+
+        const orderReturn = await OrderReturn.findOne({
+            where: { id: returnId },
+            include: [
+                {
+                    model: Order,
+                    as: 'order',
+                    include: [{ model: Customer, as: 'customer' }],
+                },
+                {
+                    model: Consignment,
+                    as: 'consignment',
+                    include: [{ model: Customer, as: 'customer' }],
+                },
+                { model: Complaint, as: 'complaint' },
+                { model: Warehouse, as: 'warehouse' },
+                {
+                    model: BOL,
+                    as: 'bols',
+                    attributes: ['bol_code', 'status'],
+                },
+                {
+                    model: History,
+                    as: 'histories',
+                    order: [['action_time', 'DESC']],
+                    limit: 20,
+                },
+            ],
+        });
+
+        if (!orderReturn) {
+            return responseCodes.NOT_FOUND;
+        }
+
+        const orderCustomerId =
+            orderReturn.order?.customer_id || orderReturn.consignment?.customer_id;
+        if (orderCustomerId !== customerId) {
+            return { ...responseCodes.FORBIDDEN, EM: 'Bạn không có quyền xem đơn này' };
+        }
+
+        return {
+            ...responseCodes.GET_DATA_SUCCESS,
+            DT: { orderReturn },
+        };
+    } catch (error) {
+        logger.logError('Get customer order return by id error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
 const customerUpdateReturnInfoService = async (customerId, returnId, data) => {
     const dbTransaction = await sequelize.transaction();
     try {
@@ -769,7 +865,9 @@ const customerUpdateReturnInfoService = async (customerId, returnId, data) => {
             DT: { orderReturn: result },
         };
     } catch (error) {
-        await dbTransaction.rollback();
+        if (!dbTransaction.finished) {
+            await dbTransaction.rollback();
+        }
         logger.logError('Customer update return info error', error);
         return responseCodes.SERVER_ERROR;
     }
@@ -818,6 +916,80 @@ const customerConfirmShippedService = async (customerId, returnId) => {
     } catch (error) {
         await dbTransaction.rollback();
         logger.logError('Customer confirm shipped error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const updateOrderReturnInfoService = async (user, returnId, data) => {
+    const dbTransaction = await sequelize.transaction();
+    try {
+        const orderReturn = await OrderReturn.findOne({
+            where: { id: returnId },
+            transaction: dbTransaction,
+        });
+
+        if (!orderReturn) {
+            await dbTransaction.rollback();
+            return responseCodes.NOT_FOUND;
+        }
+
+        // Không cho phép sửa đơn đã hoàn tất hoặc đã hủy
+        if (orderReturn.status === 'completed' || orderReturn.status === 'cancelled') {
+            await dbTransaction.rollback();
+            return {
+                ...responseCodes.INVALID,
+                EM: 'Không thể sửa đơn đã hoàn tất hoặc đã hủy',
+            };
+        }
+
+        const updateData = {};
+        const allowedFields = [
+            'pickup_address',
+            'pickup_contact_name',
+            'pickup_contact_phone',
+            'staff_note',
+            'customer_note',
+            'reason',
+        ];
+
+        for (const field of allowedFields) {
+            if (data[field] !== undefined) {
+                updateData[field] = data[field];
+            }
+        }
+
+        if (Object.keys(updateData).length === 0) {
+            await dbTransaction.rollback();
+            return { ...responseCodes.INVALID, EM: 'Không có thông tin cần cập nhật' };
+        }
+
+        await orderReturn.update(updateData, { transaction: dbTransaction, user });
+
+        await dbTransaction.commit();
+
+        const result = await OrderReturn.findOne({
+            where: { id: returnId },
+            include: [
+                { model: Order, as: 'order', attributes: ['id', 'status', 'total_amount'] },
+                {
+                    model: Consignment,
+                    as: 'consignment',
+                    attributes: ['id', 'status', 'total_amount'],
+                },
+                { model: Warehouse, as: 'warehouse', attributes: ['id', 'name', 'address'] },
+                { model: Employee, as: 'creator', attributes: ['id', 'name'] },
+            ],
+        });
+
+        return {
+            ...responseCodes.UPDATE_SUCCESS,
+            DT: { orderReturn: result },
+        };
+    } catch (error) {
+        if (!dbTransaction.finished) {
+            await dbTransaction.rollback();
+        }
+        logger.logError('Update order return info error', error);
         return responseCodes.SERVER_ERROR;
     }
 };
@@ -889,7 +1061,9 @@ module.exports = {
     getOrderReturnByCodeService,
     getOrderReturnStatsService,
     getRefundableAmountService,
+    updateOrderReturnInfoService,
     getCustomerOrderReturnsService,
+    getCustomerOrderReturnByIdService,
     customerUpdateReturnInfoService,
     customerConfirmShippedService,
 };

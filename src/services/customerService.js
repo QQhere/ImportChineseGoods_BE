@@ -152,15 +152,19 @@ const loginCustomerService = async (data, req) => {
     }
 };
 
-const getAllCustomerService = async (page, pageSize) => {
+const getAllCustomerService = async (page, pageSize, user) => {
     try {
+        const whereCondition = { is_active: true };
+
+        if (user?.role === 'sales') {
+            whereCondition.employee_id = user.id;
+        }
+
         const result = await Customer.findAndCountAll({
             attributes: { exclude: ['password'] },
             offset: (page - 1) * pageSize,
             limit: pageSize,
-            where: {
-                is_active: true,
-            },
+            where: whereCondition,
             order: [['update_at', 'DESC']],
         });
 
@@ -219,7 +223,7 @@ const getCustomerByIdService = async (id) => {
             include: [
                 {
                     model: Employee,
-                    as: 'sales',
+                    as: 'employee',
                     attributes: ['id', 'name'],
                 },
             ],
@@ -239,17 +243,24 @@ const getCustomerByIdService = async (id) => {
     }
 };
 
-const searchCustomerService = async (query, page, pageSize) => {
+const searchCustomerService = async (query, page, pageSize, user) => {
     try {
         const conditions = {};
 
+        if (user?.role === 'sales') {
+            conditions.employee_id = user.id;
+        }
+
         if (query?.search) {
-            conditions[Op.or] = [
-                { email: { [Op.like]: `%${query.search}%` } },
-                { id: { [Op.like]: `%${query.search}%` } },
-                { phone: { [Op.like]: `%${query.search}%` } },
-                { name: { [Op.like]: `%${query.search}%` } },
-            ];
+            conditions[Op.and] = conditions[Op.and] || [];
+            conditions[Op.and].push({
+                [Op.or]: [
+                    { email: { [Op.like]: `%${query.search}%` } },
+                    { id: { [Op.like]: `%${query.search}%` } },
+                    { phone: { [Op.like]: `%${query.search}%` } },
+                    { name: { [Op.like]: `%${query.search}%` } },
+                ],
+            });
         }
 
         const customers = await Customer.findAndCountAll({
@@ -262,7 +273,7 @@ const searchCustomerService = async (query, page, pageSize) => {
             include: [
                 {
                     model: Employee,
-                    as: 'sales',
+                    as: 'employee',
                     attributes: ['id', 'name'],
                 },
             ],

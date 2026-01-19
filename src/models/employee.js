@@ -5,7 +5,7 @@ module.exports = (sequelize) => {
     class Employee extends Model {
         static associate(models) {
             Employee.hasMany(models.Customer, {
-                foreignKey: 'sales_id',
+                foreignKey: 'employee_id',
                 as: 'customers',
             });
             Employee.hasMany(models.Complaint, {

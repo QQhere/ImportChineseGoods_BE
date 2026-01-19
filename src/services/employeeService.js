@@ -211,6 +211,10 @@ const searchEmployeeService = async (query, page, pageSize) => {
             ];
         }
 
+        if (query?.role && query.role !== 'all') {
+            conditions.role = query.role;
+        }
+
         const employees = await Employee.findAndCountAll({
             offset: (page - 1) * pageSize,
             limit: pageSize,

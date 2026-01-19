@@ -1,11 +1,8 @@
 require('dotenv').config();
 
 const sequelize = require('../config');
-const OrderWarehouseTracking = sequelize.models.OrderWarehouseTracking;
 const Order = sequelize.models.Order;
 const Warehouse = sequelize.models.Warehouse;
-const History = sequelize.models.History;
-const Employee = sequelize.models.Employee;
 const responseCodes = require('../utils/responseTypes');
 const logger = require('../config/logger');
 
@@ -42,37 +39,15 @@ const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, 
             };
         }
 
+        // Xác định trạng thái mới dựa trên kho
         let newStatus = order.status;
-        const actionType = 'warehouse_received';
-
         if (warehouse.id === order.source_warehouse_id) {
-            newStatus = 'source_warehouse_received';
+            newStatus = 'cn_warehouse';
         } else if (warehouse.id === order.destination_warehouse_id) {
-            newStatus = 'destination_warehouse_received';
-        } else {
-            newStatus = 'in_transit';
+            newStatus = 'vn_warehouse';
         }
-        await OrderWarehouseTracking.update(
-            { is_current: false },
-            {
-                where: { order_id: orderId },
-                transaction,
-            }
-        );
 
-        const tracking = await OrderWarehouseTracking.create(
-            {
-                order_id: orderId,
-                warehouse_id: warehouseId,
-                action: 'received',
-                is_current: true,
-                employee_id: employeeId,
-                note,
-                action_time: new Date(),
-            },
-            { transaction }
-        );
-
+        // Cập nhật order - hook beforeUpdate sẽ tự tạo history
         await order.update(
             {
                 status: newStatus,
@@ -96,7 +71,6 @@ const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, 
                         { model: Warehouse, as: 'currentWarehouse' },
                     ],
                 }),
-                tracking,
                 message: `Đơn hàng đã được ghi nhận tại kho "${warehouse.name}"`,
             },
         };
@@ -148,52 +122,16 @@ const transferOrderBetweenWarehousesService = async (
             };
         }
 
-        await OrderWarehouseTracking.create(
+        // Cập nhật order - hook beforeUpdate sẽ tự tạo history
+        await order.update(
             {
-                order_id: orderId,
-                warehouse_id: fromWarehouseId,
-                action: 'shipped',
-                is_current: false,
-                employee_id: employeeId,
-                note: `Xuất sang kho "${toWarehouse.name}"`,
-                action_time: new Date(),
+                status: 'vn_shipping',
+                current_warehouse_id: null,
             },
-            { transaction }
-        );
-
-        const employee = await Employee.findByPk(employeeId);
-        await History.create(
-            {
-                order_id: orderId,
-                entity_type: 'order',
-                previous_status: order.status,
-                new_status: 'in_transit',
-                status: 'in_transit',
-                warehouse_id: fromWarehouseId,
-                warehouse_name: fromWarehouse.name,
-                employee_id: employeeId,
-                employee_name: employee?.name || null,
-                performed_by: 'employee',
-                action_time: new Date(),
-                note: `Xuất sang kho "${toWarehouse.name}"`,
-                metadata: {
-                    from_warehouse_id: fromWarehouseId,
-                    from_warehouse_name: fromWarehouse.name,
-                    to_warehouse_id: toWarehouseId,
-                    to_warehouse_name: toWarehouse.name,
-                },
-            },
-            { transaction }
+            { transaction, user: { id: employeeId } }
         );
 
         await fromWarehouse.decrement('current_load', { by: 1, transaction });
-        await order.update(
-            {
-                status: 'in_transit',
-                current_warehouse_id: null,
-            },
-            { transaction, hooks: false }
-        );
 
         await transaction.commit();
 
@@ -218,47 +156,6 @@ const transferOrderBetweenWarehousesService = async (
     }
 };
 
-const getOrderWarehouseTrackingService = async (orderId) => {
-    try {
-        const order = await Order.findOne({ where: { id: orderId } });
-        if (!order) {
-            return {
-                EC: 1,
-                EM: 'Không tìm thấy đơn hàng',
-                status: 404,
-            };
-        }
-
-        const trackings = await OrderWarehouseTracking.findAll({
-            where: { order_id: orderId },
-            include: [
-                {
-                    model: Warehouse,
-                    as: 'warehouse',
-                    attributes: ['id', 'code', 'name', 'region', 'type', 'address'],
-                },
-                {
-                    model: Employee,
-                    as: 'employee',
-                    attributes: ['id', 'name', 'email'],
-                },
-            ],
-            order: [['action_time', 'ASC']],
-        });
-
-        return {
-            ...responseCodes.GET_DATA_SUCCESS,
-            DT: {
-                order,
-                trackings,
-            },
-        };
-    } catch (error) {
-        logger.logError('Warehouse tracking service error', error);
-        return responseCodes.SERVER_ERROR;
-    }
-};
-
 const getOrdersInWarehouseService = async (warehouseId, page = 1, pageSize = 50) => {
     try {
         const warehouse = await Warehouse.findOne({ where: { id: warehouseId } });
@@ -274,11 +171,7 @@ const getOrdersInWarehouseService = async (warehouseId, page = 1, pageSize = 50)
             where: { current_warehouse_id: warehouseId },
             include: [
                 { model: Warehouse, as: 'sourceWarehouse', attributes: ['id', 'name', 'code'] },
-                {
-                    model: Warehouse,
-                    as: 'destinationWarehouse',
-                    attributes: ['id', 'name', 'code'],
-                },
+                { model: Warehouse, as: 'destinationWarehouse', attributes: ['id', 'name', 'code'] },
             ],
             order: [['update_at', 'DESC']],
             limit: pageSize,
@@ -307,6 +200,5 @@ const getOrdersInWarehouseService = async (warehouseId, page = 1, pageSize = 50)
 module.exports = {
     receiveOrderAtWarehouseService,
     transferOrderBetweenWarehousesService,
-    getOrderWarehouseTrackingService,
     getOrdersInWarehouseService,
 };

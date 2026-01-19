@@ -1,7 +1,6 @@
 const {
     receiveOrderAtWarehouseService,
     transferOrderBetweenWarehousesService,
-    getOrderWarehouseTrackingService,
     getOrdersInWarehouseService,
 } = require('../services/warehouseTrackingService');
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
@@ -47,17 +46,6 @@ const transferOrderBetweenWarehouses = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-const getOrderWarehouseTracking = async (req, res) => {
-    const { orderId } = req.params;
-
-    if (!orderId) {
-        return badRequestResponse(res, 'Thiếu order_id');
-    }
-
-    const result = await getOrderWarehouseTrackingService(orderId);
-    return handleServiceResponse(res, result);
-};
-
 const getOrdersInWarehouse = async (req, res) => {
     const { warehouseId } = req.params;
     const page = parseInt(req.query.page) || 1;
@@ -74,6 +62,5 @@ const getOrdersInWarehouse = async (req, res) => {
 module.exports = {
     receiveOrderAtWarehouse,
     transferOrderBetweenWarehouses,
-    getOrderWarehouseTracking,
     getOrdersInWarehouse,
 };

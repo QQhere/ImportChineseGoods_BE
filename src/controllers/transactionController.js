@@ -9,7 +9,6 @@ const {
     getAllTransactionsService,
     getTransactionByCustomerIdService,
     updateRecordDateService,
-    getRevenueReportService,
 } = require('../services/transactionService');
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
 
@@ -87,11 +86,6 @@ const updateRecordDate = async (req, res) => {
     return handleServiceResponse(res, result);
 };
 
-const getRevenueReport = async (req, res) => {
-    const result = await getRevenueReportService(req.query);
-    return handleServiceResponse(res, result);
-};
-
 module.exports = {
     withdrawTransaction,
     createTransaction,
@@ -103,5 +97,4 @@ module.exports = {
     getTransactionByCustomerId,
     queryTransaction,
     updateRecordDate,
-    getRevenueReport,
 };

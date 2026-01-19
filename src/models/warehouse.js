@@ -38,11 +38,6 @@ module.exports = (sequelize) => {
                 foreignKey: 'default_warehouse_id',
                 as: 'customers',
             });
-
-            Warehouse.hasMany(models.OrderWarehouseTracking, {
-                foreignKey: 'warehouse_id',
-                as: 'warehouseTrackings',
-            });
         }
     }
 

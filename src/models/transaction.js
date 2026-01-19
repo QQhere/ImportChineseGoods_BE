@@ -3,6 +3,7 @@ const {
     TRANSACTION_TYPE_VALUES,
     TRANSACTION_CATEGORY_VALUES,
     TRANSACTION_STATUS_VALUES,
+    PAYMENT_METHOD_VALUES,
 } = require('../constants/enums');
 
 module.exports = (sequelize) => {
@@ -104,7 +105,7 @@ module.exports = (sequelize) => {
                 allowNull: true,
             },
             payment_method: {
-                type: DataTypes.STRING(50),
+                type: DataTypes.ENUM(...PAYMENT_METHOD_VALUES),
                 allowNull: true,
             },
             order_id: {

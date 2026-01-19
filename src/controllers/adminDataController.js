@@ -1,6 +1,7 @@
 const {
     getOverviewService,
     getAllCustomerService,
+    getAllEmployeeService,
     getCustomerService,
     getOrderByCustomerService,
     getChartDataService,
@@ -14,6 +15,11 @@ const getOverviewData = async (req, res) => {
 
 const getAllCustomerData = async (req, res) => {
     const result = await getAllCustomerService();
+    return handleServiceResponse(res, result);
+};
+
+const getAllEmployeeData = async (req, res) => {
+    const result = await getAllEmployeeService();
     return handleServiceResponse(res, result);
 };
 
@@ -36,6 +42,7 @@ const getChartData = async (req, res) => {
 module.exports = {
     getOverviewData,
     getAllCustomerData,
+    getAllEmployeeData,
     getCustomer,
     getOrderByCustomer,
     getChartData,
