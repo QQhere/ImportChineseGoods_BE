@@ -1,7 +1,6 @@
 require('dotenv').config();
 
 const bcrypt = require('bcrypt');
-const jwt = require('jsonwebtoken');
 const sequelize = require('../config');
 const Employee = sequelize.models.Employee;
 const responseCodes = require('../utils/responseTypes');
@@ -9,6 +8,7 @@ const { Op, literal } = require('sequelize');
 const { validatePassword, sanitizePassword } = require('../utils/passwordValidator');
 const { SECURITY, PAGINATION } = require('../constants/businessRules');
 const logger = require('../config/logger');
+const tokenService = require('./tokenService');
 
 const saltRounds = SECURITY.BCRYPT_SALT_ROUNDS;
 
@@ -62,7 +62,7 @@ const createEmployeeService = async (data) => {
     }
 };
 
-const loginEmployeeService = async (data) => {
+const loginEmployeeService = async (data, req) => {
     try {
         const employee = await Employee.findOne({
             where: { username: data.username, is_active: true },
@@ -74,31 +74,28 @@ const loginEmployeeService = async (data) => {
         const match = await bcrypt.compare(data.password, employee.password);
         if (!match) {
             return responseCodes.INVALID_EMPLOYEE;
-        } else {
-            const payload = {
-                id: employee.id,
-                username: employee.username,
-                name: employee.name,
-                role: employee.role,
-            };
-
-            const access_token = jwt.sign(payload, process.env.JWT_SECRET, {
-                expiresIn: process.env.JWT_EXPIRE,
-            });
-            return {
-                ...responseCodes.LOGIN_SUCCESS,
-                DT: {
-                    access_token,
-                    user: {
-                        id: employee.id,
-                        name: employee.name,
-                        username: employee.username,
-                        role: employee.role,
-                        avatar: employee.avatar,
-                    },
-                },
-            };
         }
+
+        const { accessToken, refreshToken } = await tokenService.generateTokensForLogin(
+            employee,
+            'employee',
+            req
+        );
+
+        return {
+            ...responseCodes.LOGIN_SUCCESS,
+            DT: {
+                access_token: accessToken,
+                refresh_token: refreshToken,
+                user: {
+                    id: employee.id,
+                    name: employee.name,
+                    username: employee.username,
+                    role: employee.role,
+                    avatar: employee.avatar,
+                },
+            },
+        };
     } catch (error) {
         logger.logError('Employee service error', error);
         return responseCodes.SERVER_ERROR;
@@ -245,7 +242,18 @@ const changePasswordService = async (id, data) => {
             return responseCodes.NO_MATCH_PASSWORD;
         }
 
-        const hashPassword = await bcrypt.hash(data.newPassword, saltRounds);
+        // Validate new password strength
+        const sanitizedPassword = sanitizePassword(data.newPassword);
+        const passwordValidation = validatePassword(sanitizedPassword);
+        if (!passwordValidation.isValid) {
+            return {
+                EC: -1,
+                EM: passwordValidation.errors[0],
+                DT: { errors: passwordValidation.errors },
+            };
+        }
+
+        const hashPassword = await bcrypt.hash(sanitizedPassword, saltRounds);
         await employee.update({
             password: hashPassword,
         });
@@ -290,6 +298,94 @@ const editInfoService = async (data) => {
     }
 };
 
+const refreshTokenService = async (refreshToken, req) => {
+    try {
+        const result = await tokenService.rotateRefreshToken(
+            refreshToken,
+            req?.headers['user-agent'],
+            req?.ip
+        );
+
+        if (!result) {
+            return {
+                EC: -1,
+                EM: 'Refresh token không hợp lệ hoặc đã hết hạn',
+                DT: null,
+            };
+        }
+
+        // SECURITY: Phát hiện token reuse - có thể là tấn công
+        if (result.error === 'TOKEN_REUSE_DETECTED') {
+            logger.warn(`Token reuse detected for employee ${result.userId}. All sessions revoked.`);
+            return {
+                EC: -3,
+                EM: 'Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại trên tất cả thiết bị.',
+                DT: {
+                    tokenReuseDetected: true,
+                    allSessionsRevoked: true,
+                },
+            };
+        }
+
+        if (result.userType !== 'employee') {
+            return {
+                EC: -1,
+                EM: 'Token không hợp lệ cho loại người dùng này',
+                DT: null,
+            };
+        }
+
+        const employee = await Employee.findByPk(result.userId);
+
+        if (!employee || !employee.is_active) {
+            return {
+                EC: -1,
+                EM: 'Người dùng không tồn tại hoặc đã bị vô hiệu hóa',
+                DT: null,
+            };
+        }
+
+        const accessTokenPayload = {
+            id: employee.id,
+            name: employee.name,
+            email: employee.email,
+            username: employee.username,
+            role: employee.role,
+        };
+
+        const accessToken = tokenService.generateAccessToken(accessTokenPayload);
+
+        return {
+            EC: 0,
+            EM: 'Refresh token thành công',
+            DT: {
+                access_token: accessToken,
+                refresh_token: result.refreshToken,
+                user_type: result.userType,
+            },
+        };
+    } catch (error) {
+        logger.logError('Employee refresh token error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
+const logoutService = async (refreshToken) => {
+    try {
+        if (refreshToken) {
+            await tokenService.revokeRefreshToken(refreshToken);
+        }
+        return {
+            EC: 0,
+            EM: 'Đăng xuất thành công',
+            DT: null,
+        };
+    } catch (error) {
+        logger.logError('Employee logout error', error);
+        return responseCodes.SERVER_ERROR;
+    }
+};
+
 module.exports = {
     createEmployeeService,
     loginEmployeeService,
@@ -300,4 +396,6 @@ module.exports = {
     searchEmployeeService,
     changePasswordService,
     editInfoService,
+    refreshTokenService,
+    logoutService,
 };

@@ -246,14 +246,22 @@ module.exports = (sequelize) => {
                 employeeName = employee?.name || null;
             }
 
-            // Tạo note với thông tin kho nếu status liên quan đến kho
-            let note = `Đơn ký gửi ${consignment.id} chuyển từ ${consignment._previousDataValues.status} sang ${consignment.status}`;
-            const warehouseStatuses = ['cn_warehouse', 'vn_warehouse'];
-            if (warehouseStatuses.includes(consignment.status) && consignment.current_warehouse_id) {
+            // Tạo note với thông tin kho
+            let note = '';
+
+            if (consignment.current_warehouse_id) {
                 const warehouse = await Warehouse.findByPk(consignment.current_warehouse_id);
-                if (warehouse) {
-                    note = `Đơn ký gửi ${consignment.id} về kho ${warehouse.name} - ${consignment.status}`;
-                }
+                note = warehouse ? `Nhập kho ${warehouse.name}` : 'Nhập kho';
+            } else {
+                // Các trạng thái khác
+                const statusLabels = {
+                    shop_shipping: 'Shop đang giao',
+                    in_transit: 'Đang vận chuyển',
+                    waiting_export: 'Chờ xuất kho',
+                    exported: 'Đã xuất kho',
+                    cancelled: 'Đã hủy',
+                };
+                note = statusLabels[consignment.status] || consignment.status;
             }
 
             await History.create(
@@ -268,6 +276,10 @@ module.exports = (sequelize) => {
                     performed_by: employeeId ? 'employee' : 'system',
                     action_time: new Date(),
                     note,
+                    metadata: {
+                        previous_warehouse_id: consignment._previousDataValues.current_warehouse_id,
+                        current_warehouse_id: consignment.current_warehouse_id,
+                    },
                 },
                 { transaction: options.transaction }
             );
@@ -282,16 +294,29 @@ module.exports = (sequelize) => {
                 include: [{ model: Consignment, as: 'consignments' }],
                 transaction: options.transaction,
             });
-            delivery.total_amount =
-                delivery.consignments.reduce((acc, cur) => acc + cur.total_amount, 0) +
-                delivery.incurred_fee;
-            delivery.amount_paid = delivery.consignments.reduce(
-                (acc, cur) => acc + cur.amount_paid,
-                0
-            );
-            delivery.outstanding_amount = delivery.total_amount - delivery.amount_paid;
 
-            await delivery.save({ transaction: options.transaction });
+            if (delivery) {
+                const consignmentsTotal = delivery.consignments.reduce(
+                    (acc, cur) => acc + Number(cur.total_amount || 0),
+                    0
+                );
+                const consignmentsAmountPaid = delivery.consignments.reduce(
+                    (acc, cur) => acc + Number(cur.amount_paid || 0),
+                    0
+                );
+                const consignmentsOutstanding = delivery.consignments.reduce(
+                    (acc, cur) => acc + Number(cur.outstanding_amount || 0),
+                    0
+                );
+                const incurredFee = Number(delivery.incurred_fee || 0);
+
+                delivery.total_amount = consignmentsTotal + incurredFee;
+                delivery.amount_paid = consignmentsAmountPaid;
+                // outstanding = còn nợ đơn ký gửi + phí phát sinh (chưa thanh toán)
+                delivery.outstanding_amount = consignmentsOutstanding + incurredFee;
+
+                await delivery.save({ transaction: options.transaction });
+            }
         }
     });
 

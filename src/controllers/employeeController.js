@@ -8,8 +8,18 @@ const {
     getEmployeeByIdService,
     searchEmployeeService,
     editInfoService,
+    refreshTokenService,
+    logoutService,
 } = require('../services/employeeService');
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
+const { ACCESS_TOKEN_EXPIRE_MS, REFRESH_TOKEN_EXPIRE_MS } = require('../services/tokenService');
+
+const getCookieOptions = (maxAge) => ({
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge,
+});
 
 const createEmployee = async (req, res) => {
     const { name, email, username, phone, password, role } = req.body;
@@ -27,17 +37,11 @@ const handleLogin = async (req, res) => {
         return badRequestResponse(res, 'Thiếu thông tin bắt buộc');
     }
 
-    const result = await loginEmployeeService(req.body);
+    const result = await loginEmployeeService(req.body, req);
 
     if (result.EC === 0 && result.DT?.access_token) {
-        const cookieOptions = {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax',
-            maxAge: 24 * 60 * 60 * 1000,
-        };
-
-        res.cookie('access_token', result.DT.access_token, cookieOptions);
+        res.cookie('access_token', result.DT.access_token, getCookieOptions(ACCESS_TOKEN_EXPIRE_MS));
+        res.cookie('refresh_token', result.DT.refresh_token, getCookieOptions(REFRESH_TOKEN_EXPIRE_MS));
 
         return res.status(result.status || 200).json({
             EC: result.EC,
@@ -110,11 +114,17 @@ const editInfo = async (req, res) => {
 
 const handleLogout = async (req, res) => {
     try {
-        res.clearCookie('access_token', {
+        const refreshToken = req.cookies?.refresh_token;
+        await logoutService(refreshToken);
+
+        const clearOptions = {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
             sameSite: 'lax',
-        });
+        };
+
+        res.clearCookie('access_token', clearOptions);
+        res.clearCookie('refresh_token', clearOptions);
 
         return res.status(200).json({
             EC: 0,
@@ -130,10 +140,47 @@ const handleLogout = async (req, res) => {
     }
 };
 
+const handleRefreshToken = async (req, res) => {
+    const refreshToken = req.cookies?.refresh_token;
+
+    if (!refreshToken) {
+        return res.status(401).json({
+            EC: -1,
+            EM: 'Refresh token không được cung cấp',
+            DT: null,
+        });
+    }
+
+    const result = await refreshTokenService(refreshToken, req);
+
+    if (result.EC === 0) {
+        res.cookie('access_token', result.DT.access_token, getCookieOptions(ACCESS_TOKEN_EXPIRE_MS));
+        res.cookie('refresh_token', result.DT.refresh_token, getCookieOptions(REFRESH_TOKEN_EXPIRE_MS));
+
+        return res.status(200).json({
+            EC: 0,
+            EM: result.EM,
+            DT: { user_type: result.DT.user_type },
+        });
+    }
+
+    // Clear cookies for any error
+    res.clearCookie('access_token');
+    res.clearCookie('refresh_token');
+
+    // Token reuse detected - return 403 with special code
+    if (result.EC === -3) {
+        return res.status(403).json(result);
+    }
+
+    return res.status(401).json(result);
+};
+
 module.exports = {
     createEmployee,
     handleLogin,
     handleLogout,
+    handleRefreshToken,
     getAllEmployee,
     getEmployeeById,
     updateEmployee,

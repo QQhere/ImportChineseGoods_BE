@@ -1,10 +1,11 @@
 const PASSWORD_REQUIREMENTS = {
     minLength: 8,
     maxLength: 128,
-    requireUppercase: true,
-    requireLowercase: true,
+    requireUppercase: false,
+    requireLowercase: false,
     requireNumbers: true,
-    requireSpecialChars: true,
+    requireSpecialChars: false,
+    requireLetters: true,
 };
 
 const validatePassword = (password) => {
@@ -25,20 +26,12 @@ const validatePassword = (password) => {
         errors.push(`Mật khẩu không được vượt quá ${PASSWORD_REQUIREMENTS.maxLength} ký tự`);
     }
 
-    if (PASSWORD_REQUIREMENTS.requireUppercase && !/[A-Z]/.test(password)) {
-        errors.push('Mật khẩu phải chứa ít nhất một chữ cái viết hoa');
-    }
-
-    if (PASSWORD_REQUIREMENTS.requireLowercase && !/[a-z]/.test(password)) {
-        errors.push('Mật khẩu phải chứa ít nhất một chữ cái viết thường');
+    if (PASSWORD_REQUIREMENTS.requireLetters && !/[a-zA-Z]/.test(password)) {
+        errors.push('Mật khẩu phải chứa ít nhất một chữ cái');
     }
 
     if (PASSWORD_REQUIREMENTS.requireNumbers && !/\d/.test(password)) {
         errors.push('Mật khẩu phải chứa ít nhất một chữ số');
-    }
-
-    if (PASSWORD_REQUIREMENTS.requireSpecialChars && !/[!@#$%^&*(),.?":{}|<>]/.test(password)) {
-        errors.push('Mật khẩu phải chứa ít nhất một ký tự đặc biệt (!@#$%^&*(),.?":{}|<>)');
     }
 
     const weakPasswords = [

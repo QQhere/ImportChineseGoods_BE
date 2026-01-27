@@ -56,7 +56,7 @@ router.post('/:id/confirm-payment', checkPermission(PERMISSIONS.TRANSACTIONS.APP
 router.post('/:id/refund', checkPermission(PERMISSIONS.TRANSACTIONS.CREATE), createOrderRefund);
 router.get(
     '/:id/payment-history',
-    checkPermission([PERMISSIONS.ORDERS.VIEW, PERMISSIONS.TRANSACTIONS.VIEW]),
+    checkPermission([PERMISSIONS.ORDERS.VIEW, PERMISSIONS.TRANSACTIONS.VIEW], { allowCustomer: true }),
     getOrderPaymentHistory
 );
 router.get(

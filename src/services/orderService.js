@@ -188,7 +188,6 @@ const getOrderByCustomerIdService = async (customerId, page, pageSize) => {
         const offset = (page - 1) * pageSize;
         const limit = pageSize;
 
-        console.log('Customer ID in service:', customerId);
         const orders = await Order.findAndCountAll({
             where: { customer_id: customerId },
             order: [['update_at', 'DESC']],
@@ -312,14 +311,18 @@ const queryOrderService = async (user, query, page, pageSize) => {
         }
 
         if (query?.search) {
+            const searchPattern = `%${query.search.replace(/[%_]/g, '\\$&')}%`;
             conditions[Op.or] = [
-                { customer_id: { [Op.like]: `%${query.search}%` } },
-                { id: { [Op.like]: `%${query.search}%` } },
-                { contract_code: { [Op.like]: `%${query.search}%` } },
-                literal(`EXISTS (
-                    SELECT 1 FROM bols AS bol
-                    WHERE bol.order_id = Order.id AND bol.bol_code LIKE '%${query.search}%'
-                )`),
+                { customer_id: { [Op.like]: searchPattern } },
+                { id: { [Op.like]: searchPattern } },
+                { contract_code: { [Op.like]: searchPattern } },
+                {
+                    id: {
+                        [Op.in]: literal(
+                            `(SELECT order_id FROM bols WHERE bol_code LIKE ${sequelize.escape(searchPattern)})`
+                        ),
+                    },
+                },
             ];
         }
 
@@ -935,8 +938,16 @@ const createOrderRefundService = async (user, orderId, data) => {
     }
 };
 
-const getOrderPaymentHistoryService = async (orderId) => {
+const getOrderPaymentHistoryService = async (orderId, user) => {
     try {
+        // Nếu là customer, kiểm tra quyền sở hữu đơn hàng
+        if (user?.userType === 'customer') {
+            const order = await Order.findOne({ where: { id: orderId } });
+            if (!order || order.customer_id !== user.id) {
+                return responseCodes.FORBIDDEN;
+            }
+        }
+
         const transactions = await Transaction.findAll({
             where: {
                 order_id: orderId,

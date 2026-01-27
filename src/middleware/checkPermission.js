@@ -2,7 +2,7 @@ const authorizationService = require('../services/authorizationService');
 const { EC, EM } = require('../utils/responseTypes');
 
 const checkPermission = (requiredPermissions, options = {}) => {
-    const { requireAll = false } = options;
+    const { requireAll = false, allowCustomer = false } = options;
 
     const permissions = Array.isArray(requiredPermissions)
         ? requiredPermissions
@@ -19,7 +19,11 @@ const checkPermission = (requiredPermissions, options = {}) => {
 
             const { role, userType, permissions: userPermissions } = req.user;
 
+            // Cho phép customer nếu option allowCustomer = true
             if (userType === 'customer') {
+                if (allowCustomer) {
+                    return next();
+                }
                 return res.status(403).json({
                     EC: EC.FORBIDDEN,
                     EM: 'Khách hàng không có quyền truy cập chức năng này',

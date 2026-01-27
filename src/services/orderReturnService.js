@@ -29,6 +29,16 @@ const createOrderReturnService = async (user, data) => {
                 await dbTransaction.rollback();
                 return { ...responseCodes.NOT_FOUND, EM: 'Không tìm thấy đơn hàng' };
             }
+
+            // Nếu là loại trả hàng + hoàn tiền, chỉ cho phép khi đơn hàng đã xuất kho
+            if (data.type === 'return_refund' && order.status !== 'exported') {
+                await dbTransaction.rollback();
+                return {
+                    ...responseCodes.INVALID,
+                    EM: 'Chỉ có thể tạo đơn trả hàng + hoàn tiền khi đơn hàng đã xuất kho',
+                };
+            }
+
             customer_id = order.customer_id;
             entity_type = 'order';
         } else if (data.consignment_id) {
@@ -102,20 +112,9 @@ const createOrderReturnService = async (user, data) => {
             };
         }
 
-        // Nếu là return_refund và có warehouse_id, lấy thông tin kho để gán làm địa chỉ nhận hàng
-        let pickupInfo = {};
-        if (data.type === 'return_refund' && data.warehouse_id) {
-            const warehouse = await Warehouse.findByPk(data.warehouse_id, {
-                transaction: dbTransaction,
-            });
-            if (warehouse) {
-                pickupInfo = {
-                    pickup_address: warehouse.address || null,
-                    pickup_contact_name: warehouse.manager_name || warehouse.name,
-                    pickup_contact_phone: warehouse.phone || null,
-                };
-            }
-        }
+        // Nếu là refund_only thì status = processing ngay (không cần chờ gửi hàng)
+        const returnType = data.type || 'refund_only';
+        const initialStatus = returnType === 'refund_only' ? 'processing' : 'pending';
 
         const orderReturn = await OrderReturn.create(
             {
@@ -123,14 +122,14 @@ const createOrderReturnService = async (user, data) => {
                 consignment_id: data.consignment_id || null,
                 entity_type,
                 complaint_id: data.complaint_id || null,
-                type: data.type || 'refund_only',
+                type: returnType,
                 refund_amount: data.refund_amount || 0,
                 reason: data.reason,
                 customer_note: data.customer_note || null,
                 staff_note: data.staff_note || null,
                 warehouse_id: data.warehouse_id || null,
                 created_by: user.id,
-                ...pickupInfo,
+                status: initialStatus,
             },
             { transaction: dbTransaction, user }
         );
@@ -186,6 +185,10 @@ const updateReturnStatusService = async (user, id, data) => {
             if (data.return_status === 'received') {
                 updateData.received_at = new Date();
             }
+            // Cập nhật status đơn sang processing khi bắt đầu xử lý
+            if (['shipping', 'received', 'inspecting'].includes(data.return_status)) {
+                updateData.status = 'processing';
+            }
         }
 
         if (data.shipping_carrier) {
@@ -237,9 +240,15 @@ const inspectReturnService = async (user, id, data) => {
             return { ...responseCodes.INVALID, EM: 'Cần nhận hàng trước khi kiểm tra' };
         }
 
+        // Xác định return_status dựa vào kết quả kiểm tra
+        const isInspectionComplete = ['accepted', 'partial_accepted', 'rejected'].includes(
+            data.inspection_status
+        );
+
         await orderReturn.update(
             {
-                return_status: 'inspecting',
+                return_status: isInspectionComplete ? 'inspection_done' : 'inspecting',
+                status: isInspectionComplete ? 'processing' : orderReturn.status,
                 inspection_status: data.inspection_status,
                 inspection_note: data.inspection_note || null,
                 inspection_images: data.inspection_images || [],
@@ -248,13 +257,6 @@ const inspectReturnService = async (user, id, data) => {
             },
             { transaction: dbTransaction, user }
         );
-
-        if (['accepted', 'partial_accepted', 'rejected'].includes(data.inspection_status)) {
-            await orderReturn.update(
-                { return_status: 'inspection_done' },
-                { transaction: dbTransaction, user }
-            );
-        }
 
         await dbTransaction.commit();
 
@@ -309,14 +311,28 @@ const processRefundService = async (user, id, data) => {
 
         // Nếu có điều chỉnh tổng số tiền hoàn, cập nhật trước
         let currentRefundAmount = parseInt(orderReturn.refund_amount || 0, 10);
+        const originalTotal =
+            orderReturn.order?.total_amount || orderReturn.consignment?.total_amount || 0;
+
         if (data.adjusted_refund_amount !== undefined && data.adjusted_refund_amount !== null) {
             const adjustedAmount = parseInt(data.adjusted_refund_amount, 10);
+            const originalRefundAmount = parseInt(orderReturn.refund_amount || 0, 10);
+            const alreadyRefunded = parseInt(orderReturn.refunded_amount || 0, 10);
+
             // Không được nhỏ hơn số tiền đã hoàn
-            if (adjustedAmount < parseInt(orderReturn.refunded_amount || 0, 10)) {
+            if (adjustedAmount < alreadyRefunded) {
                 await dbTransaction.rollback();
                 return {
                     ...responseCodes.INVALID,
-                    EM: `Tổng số tiền hoàn không được nhỏ hơn số tiền đã hoàn (${parseInt(orderReturn.refunded_amount || 0, 10).toLocaleString('vi-VN')}đ)`,
+                    EM: `Số tiền hoàn điều chỉnh không được nhỏ hơn số tiền đã hoàn (${alreadyRefunded.toLocaleString('vi-VN')}đ)`,
+                };
+            }
+            // Không được lớn hơn số tiền hoàn ban đầu (chỉ được giảm, không được tăng)
+            if (adjustedAmount > originalRefundAmount) {
+                await dbTransaction.rollback();
+                return {
+                    ...responseCodes.INVALID,
+                    EM: `Số tiền hoàn điều chỉnh không được vượt quá số tiền hoàn ban đầu (${originalRefundAmount.toLocaleString('vi-VN')}đ)`,
                 };
             }
             currentRefundAmount = adjustedAmount;
@@ -342,8 +358,6 @@ const processRefundService = async (user, id, data) => {
             };
         }
 
-        const originalTotal =
-            orderReturn.order?.total_amount || orderReturn.consignment?.total_amount || 0;
         const totalRefundedAfter = parseInt(orderReturn.refunded_amount || 0, 10) + refundAmount;
         if (totalRefundedAfter > parseInt(originalTotal, 10)) {
             await dbTransaction.rollback();
@@ -381,6 +395,17 @@ const processRefundService = async (user, id, data) => {
         const newRefundedAmount = parseInt(orderReturn.refunded_amount || 0, 10) + refundAmount;
         const isFullyRefunded = newRefundedAmount >= currentRefundAmount;
 
+        logger.info('[REFUND] Process refund calculation', {
+            return_id: orderReturn.id,
+            refund_amount: orderReturn.refund_amount,
+            currentRefundAmount,
+            refunded_amount_before: orderReturn.refunded_amount,
+            refundAmount,
+            newRefundedAmount,
+            isFullyRefunded,
+            new_refund_status: isFullyRefunded ? 'refunded' : 'partial_refunded',
+        });
+
         await orderReturn.update(
             {
                 refunded_amount: newRefundedAmount,
@@ -394,6 +419,9 @@ const processRefundService = async (user, id, data) => {
         );
 
         await dbTransaction.commit();
+
+        // Reload để lấy data mới nhất
+        await orderReturn.reload();
 
         return {
             ...responseCodes.UPDATE_SUCCESS,
@@ -415,6 +443,10 @@ const cancelOrderReturnService = async (user, id, data) => {
     try {
         const orderReturn = await OrderReturn.findOne({
             where: { id },
+            include: [
+                { model: Order, as: 'order' },
+                { model: Consignment, as: 'consignment' },
+            ],
             transaction: dbTransaction,
         });
 
@@ -425,13 +457,69 @@ const cancelOrderReturnService = async (user, id, data) => {
 
         if (orderReturn.refund_status === 'refunded') {
             await dbTransaction.rollback();
-            return { ...responseCodes.INVALID, EM: 'Không thể hủy đơn đã hoàn tiền' };
+            return { ...responseCodes.INVALID, EM: 'Không thể hủy đơn đã hoàn tiền toàn bộ' };
+        }
+
+        // Nếu đã hoàn một phần tiền, cần trừ lại từ balance của khách
+        const refundedAmount = parseInt(orderReturn.refunded_amount || 0, 10);
+        let deductedFromBalance = 0;
+
+        if (refundedAmount > 0) {
+            const customer_id = orderReturn.order?.customer_id || orderReturn.consignment?.customer_id;
+            const customer = await Customer.findOne({
+                where: { id: customer_id },
+                transaction: dbTransaction,
+            });
+
+            if (!customer) {
+                await dbTransaction.rollback();
+                return { ...responseCodes.NOT_FOUND, EM: 'Không tìm thấy khách hàng' };
+            }
+
+            const currentBalance = parseInt(customer.balance || 0, 10);
+
+            // Kiểm tra xem balance có đủ để trừ không
+            if (currentBalance < refundedAmount) {
+                await dbTransaction.rollback();
+                return {
+                    ...responseCodes.INVALID,
+                    EM: `Không thể hủy đơn. Số dư khách hàng (${currentBalance.toLocaleString('vi-VN')}đ) không đủ để thu hồi số tiền đã hoàn (${refundedAmount.toLocaleString('vi-VN')}đ)`,
+                };
+            }
+
+            // Trừ tiền từ balance
+            const newBalance = currentBalance - refundedAmount;
+            await customer.update({ balance: newBalance }, { transaction: dbTransaction });
+
+            // Tạo transaction ghi nhận việc thu hồi tiền
+            await Transaction.create(
+                {
+                    customer_id,
+                    type: 'receipt',
+                    category: 'other_income',
+                    payment_method: 'balance',
+                    value: refundedAmount,
+                    balance_after: newBalance,
+                    status: 'completed',
+                    content: `Thu hồi tiền hoàn do hủy đơn trả hàng #${orderReturn.id}`,
+                    return_id: orderReturn.id,
+                    order_id: orderReturn.order_id,
+                    consignment_id: orderReturn.consignment_id,
+                    employee_id: user.id,
+                    approved_by: user.id,
+                    approved_at: new Date(),
+                    record_date: new Date(),
+                },
+                { transaction: dbTransaction }
+            );
+
+            deductedFromBalance = refundedAmount;
         }
 
         const updateData = {
             status: 'cancelled',
             refund_status: 'cancelled',
-            staff_note: data.cancel_reason || orderReturn.staff_note,
+            staff_note: data.staff_note || orderReturn.staff_note,
         };
 
         if (orderReturn.type === 'return_refund' && orderReturn.return_status !== 'not_required') {
@@ -445,7 +533,10 @@ const cancelOrderReturnService = async (user, id, data) => {
 
         return {
             ...responseCodes.UPDATE_SUCCESS,
-            DT: { orderReturn },
+            DT: {
+                orderReturn,
+                deducted_from_balance: deductedFromBalance,
+            },
         };
     } catch (error) {
         await dbTransaction.rollback();
@@ -459,6 +550,11 @@ const queryOrderReturnsService = async (user, query) => {
         const conditions = {};
         const page = parseInt(query.page) || 1;
         const pageSize = parseInt(query.pageSize) || 50;
+
+        // Nếu là customer, chỉ xem order returns của mình
+        if (user?.userType === 'customer') {
+            conditions.customer_id = user.id;
+        }
 
         if (query.entity_type) {
             conditions.entity_type = query.entity_type;
@@ -836,6 +932,7 @@ const customerUpdateReturnInfoService = async (customerId, returnId, data) => {
             );
 
             updateData.return_status = 'shipping';
+            updateData.status = 'processing';
         }
 
         await orderReturn.update(updateData, { transaction: dbTransaction });
@@ -905,7 +1002,10 @@ const customerConfirmShippedService = async (customerId, returnId) => {
             };
         }
 
-        await orderReturn.update({ return_status: 'shipping' }, { transaction: dbTransaction });
+        await orderReturn.update(
+            { return_status: 'shipping', status: 'processing' },
+            { transaction: dbTransaction }
+        );
 
         await dbTransaction.commit();
 

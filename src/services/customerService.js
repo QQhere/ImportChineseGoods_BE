@@ -336,7 +336,18 @@ const changePasswordService = async (id, data) => {
             return responseCodes.NO_MATCH_PASSWORD;
         }
 
-        const hashPassword = await bcrypt.hash(data.newPassword, saltRounds);
+        // Validate new password strength
+        const sanitizedPassword = sanitizePassword(data.newPassword);
+        const passwordValidation = validatePassword(sanitizedPassword);
+        if (!passwordValidation.isValid) {
+            return {
+                EC: -1,
+                EM: passwordValidation.errors[0],
+                DT: { errors: passwordValidation.errors },
+            };
+        }
+
+        const hashPassword = await bcrypt.hash(sanitizedPassword, saltRounds);
         await customer.update({
             password: hashPassword,
         });
@@ -360,6 +371,19 @@ const refreshTokenService = async (refreshToken, req) => {
                 EC: -1,
                 EM: 'Refresh token không hợp lệ hoặc đã hết hạn',
                 DT: null,
+            };
+        }
+
+        // SECURITY: Phát hiện token reuse - có thể là tấn công
+        if (result.error === 'TOKEN_REUSE_DETECTED') {
+            logger.warn(`Token reuse detected for user ${result.userId} (${result.userType}). All sessions revoked.`);
+            return {
+                EC: -3,
+                EM: 'Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại trên tất cả thiết bị.',
+                DT: {
+                    tokenReuseDetected: true,
+                    allSessionsRevoked: true,
+                },
             };
         }
 

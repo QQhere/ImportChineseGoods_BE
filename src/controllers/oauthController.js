@@ -2,6 +2,11 @@ require('dotenv').config();
 const passport = require('../config/passport');
 const oauthService = require('../services/oauthService');
 const { handleServiceResponse } = require('../utils/responseWrapper');
+const logger = require('../config/logger');
+const crypto = require('crypto');
+const { ACCESS_TOKEN_EXPIRE_MS, REFRESH_TOKEN_EXPIRE_MS } = require('../services/tokenService');
+
+const generateErrorId = () => crypto.randomBytes(8).toString('hex');
 
 const getCookieOptions = (maxAge) => ({
     httpOnly: true,
@@ -28,18 +33,21 @@ const googleCallback = (req, res, next) => {
         try {
             const successRedirect = process.env.OAUTH_SUCCESS_REDIRECT;
 
-            console.log('OAuth callback - err:', err);
-            console.log('OAuth callback - customer:', customer?.id || customer);
-            console.log('OAuth callback - info:', info);
+            // Log OAuth callback for debugging (only non-sensitive data)
+            logger.logAuth('Google OAuth callback', customer?.id || 'unknown', {
+                hasError: !!err,
+                hasCustomer: !!customer,
+                infoMessage: info?.message,
+            });
 
             if (err) {
-                console.error('Google OAuth error:', err);
+                logger.logError('Google OAuth authentication error', err);
                 return res.redirect(`${failureRedirect}&message=${encodeURIComponent(err.message)}`);
             }
 
             if (!customer) {
                 const message = info?.message || 'Đăng nhập thất bại';
-                console.log('No customer, redirecting with message:', message);
+                logger.warn(`OAuth callback: No customer returned - ${message}`);
                 return res.redirect(`${failureRedirect}&message=${encodeURIComponent(message)}`);
             }
 
@@ -48,24 +56,22 @@ const googleCallback = (req, res, next) => {
                 req
             );
 
-            console.log('OAuth - Generated tokens for customer:', customer.id);
-            console.log('OAuth - Customer phone:', customer.phone);
+            logger.logAuth('OAuth tokens generated', customer.id);
 
-            res.cookie('access_token', accessToken, getCookieOptions(15 * 60 * 1000));
-            res.cookie('refresh_token', refreshToken, getCookieOptions(30 * 24 * 60 * 60 * 1000));
+            res.cookie('access_token', accessToken, getCookieOptions(ACCESS_TOKEN_EXPIRE_MS));
+            res.cookie('refresh_token', refreshToken, getCookieOptions(REFRESH_TOKEN_EXPIRE_MS));
 
             if (!customer.phone) {
                 const redirectUrl = `${process.env.FRONTEND_URL}/customer/information?complete=true&oauth_success=true`;
-                console.log('OAuth - Redirecting to complete profile:', redirectUrl);
                 return res.redirect(redirectUrl);
             }
 
             const redirectUrl = new URL(successRedirect);
             redirectUrl.searchParams.set('oauth_success', 'true');
-            console.log('OAuth - Redirecting to success:', redirectUrl.toString());
             return res.redirect(redirectUrl.toString());
         } catch (error) {
-            console.error('Google callback error:', error);
+            const errorId = generateErrorId();
+            logger.logError(`Google callback error [${errorId}]`, error);
             return res.redirect(process.env.OAUTH_FAILURE_REDIRECT);
         }
     })(req, res, next);
@@ -98,10 +104,11 @@ const linkAccount = async (req, res) => {
             DT: null,
         });
     } catch (error) {
-        console.error('Link account error:', error);
+        const errorId = generateErrorId();
+        logger.logError(`Link account error [${errorId}]`, error, { customerId: req.user?.id });
         return res.status(500).json({
             EC: -1,
-            EM: 'Lỗi liên kết tài khoản',
+            EM: `Lỗi liên kết tài khoản. Mã lỗi: ${errorId}`,
             DT: null,
         });
     }
@@ -127,10 +134,11 @@ const unlinkAccount = async (req, res) => {
             DT: null,
         });
     } catch (error) {
-        console.error('Unlink account error:', error);
+        const errorId = generateErrorId();
+        logger.logError(`Unlink account error [${errorId}]`, error, { customerId: req.user?.id });
         return res.status(500).json({
             EC: -1,
-            EM: 'Lỗi hủy liên kết',
+            EM: `Lỗi hủy liên kết. Mã lỗi: ${errorId}`,
             DT: null,
         });
     }
@@ -146,10 +154,11 @@ const getLinkedProviders = async (req, res) => {
             DT: result.providers,
         });
     } catch (error) {
-        console.error('Get providers error:', error);
+        const errorId = generateErrorId();
+        logger.logError(`Get providers error [${errorId}]`, error, { customerId: req.user?.id });
         return res.status(500).json({
             EC: -1,
-            EM: 'Lỗi lấy thông tin',
+            EM: `Lỗi lấy thông tin. Mã lỗi: ${errorId}`,
             DT: null,
         });
     }

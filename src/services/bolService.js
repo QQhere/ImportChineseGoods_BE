@@ -437,32 +437,42 @@ const searchBOLService = async (query, page, pageSize) => {
 
         if (query?.customer && query.customer !== 'anonymous') {
             const conditions = [];
+            const replacements = {};
             const fromDate = new Date(query.dateRange[0]).toISOString();
             const toDate = new Date(query.dateRange[1]).toISOString();
 
-            conditions.push(`b.update_at BETWEEN '${fromDate}' AND '${toDate}'`);
-            conditions.push(
-                `(c.customer_id = '${query.customer}' OR o.customer_id = '${query.customer}')`
-            );
+            conditions.push(`b.update_at BETWEEN :fromDate AND :toDate`);
+            replacements.fromDate = fromDate;
+            replacements.toDate = toDate;
+
+            conditions.push(`(c.customer_id = :customerId OR o.customer_id = :customerId)`);
+            replacements.customerId = query.customer;
 
             if (query?.status) {
-                conditions.push(`b.status = '${query.status}'`);
+                conditions.push(`b.status = :status`);
+                replacements.status = query.status;
             }
 
             if (query?.search) {
                 conditions.push(
-                    `(b.bol_code LIKE '%${query.search}%' OR o.order_id LIKE '%${query.search}%' OR c.consignment_id LIKE '%${query.search}%' OR b.anonymous_id LIKE '%${query.search}%')`
+                    `(b.bol_code LIKE :search OR o.id LIKE :search OR c.id LIKE :search OR b.anonymous_id LIKE :search)`
                 );
+                replacements.search = `%${query.search}%`;
             }
 
             if (query?.source_warehouse_id) {
                 conditions.push(
-                    `(o.source_warehouse_id = ${query.source_warehouse_id} OR c.source_warehouse_id = ${query.source_warehouse_id})`
+                    `(o.source_warehouse_id = :sourceWarehouseId OR c.source_warehouse_id = :sourceWarehouseId)`
                 );
+                replacements.sourceWarehouseId = parseInt(query.source_warehouse_id, 10);
             }
             if (query?.current_warehouse_id) {
-                conditions.push(`b.current_warehouse_id = ${query.current_warehouse_id}`);
+                conditions.push(`b.current_warehouse_id = :currentWarehouseId`);
+                replacements.currentWarehouseId = parseInt(query.current_warehouse_id, 10);
             }
+
+            replacements.limit = parseInt(limit, 10);
+            replacements.offset = parseInt(offset, 10);
 
             const sql = `
                 SELECT b.bol_code, b.update_at
@@ -472,9 +482,9 @@ const searchBOLService = async (query, page, pageSize) => {
                 WHERE ${conditions.join(' AND ')}
                 GROUP BY b.bol_code
                 ORDER BY b.update_at DESC
-                LIMIT ${limit} OFFSET ${offset};
+                LIMIT :limit OFFSET :offset;
             `;
-            const [bolList] = await sequelize.query(sql);
+            const [bolList] = await sequelize.query(sql, { replacements });
             const ans = [];
             for (const bol of bolList) {
                 const result = await BOL.findOne({
@@ -492,19 +502,24 @@ const searchBOLService = async (query, page, pageSize) => {
         } else {
             if (query?.source_warehouse_id || query?.current_warehouse_id) {
                 const conditions = [];
+                const replacements = {};
                 const fromDate = new Date(query.dateRange[0]).toISOString();
                 const toDate = new Date(query.dateRange[1]).toISOString();
 
-                conditions.push(`b.update_at BETWEEN '${fromDate}' AND '${toDate}'`);
+                conditions.push(`b.update_at BETWEEN :fromDate AND :toDate`);
+                replacements.fromDate = fromDate;
+                replacements.toDate = toDate;
 
                 if (query?.status) {
-                    conditions.push(`b.status = '${query.status}'`);
+                    conditions.push(`b.status = :status`);
+                    replacements.status = query.status;
                 }
 
                 if (query?.search) {
                     conditions.push(
-                        `(b.bol_code LIKE '%${query.search}%' OR b.order_id LIKE '%${query.search}%' OR b.consignment_id LIKE '%${query.search}%' OR b.anonymous_id LIKE '%${query.search}%')`
+                        `(b.bol_code LIKE :search OR b.order_id LIKE :search OR b.consignment_id LIKE :search OR b.anonymous_id LIKE :search)`
                     );
+                    replacements.search = `%${query.search}%`;
                 }
 
                 if (query?.customer === 'anonymous') {
@@ -513,12 +528,17 @@ const searchBOLService = async (query, page, pageSize) => {
 
                 if (query?.source_warehouse_id) {
                     conditions.push(
-                        `(o.source_warehouse_id = ${query.source_warehouse_id} OR c.source_warehouse_id = ${query.source_warehouse_id})`
+                        `(o.source_warehouse_id = :sourceWarehouseId OR c.source_warehouse_id = :sourceWarehouseId)`
                     );
+                    replacements.sourceWarehouseId = parseInt(query.source_warehouse_id, 10);
                 }
                 if (query?.current_warehouse_id) {
-                    conditions.push(`b.current_warehouse_id = ${query.current_warehouse_id}`);
+                    conditions.push(`b.current_warehouse_id = :currentWarehouseId`);
+                    replacements.currentWarehouseId = parseInt(query.current_warehouse_id, 10);
                 }
+
+                replacements.limit = parseInt(limit, 10);
+                replacements.offset = parseInt(offset, 10);
 
                 const countSql = `
                     SELECT COUNT(DISTINCT b.bol_code) as total
@@ -527,7 +547,7 @@ const searchBOLService = async (query, page, pageSize) => {
                     LEFT JOIN consignments c ON b.consignment_id = c.id
                     WHERE ${conditions.join(' AND ')}
                 `;
-                const [[countResult]] = await sequelize.query(countSql);
+                const [[countResult]] = await sequelize.query(countSql, { replacements });
 
                 const sql = `
                     SELECT b.bol_code, b.update_at
@@ -537,9 +557,9 @@ const searchBOLService = async (query, page, pageSize) => {
                     WHERE ${conditions.join(' AND ')}
                     GROUP BY b.bol_code
                     ORDER BY b.update_at DESC
-                    LIMIT ${limit} OFFSET ${offset};
+                    LIMIT :limit OFFSET :offset;
                 `;
-                const [bolList] = await sequelize.query(sql);
+                const [bolList] = await sequelize.query(sql, { replacements });
 
                 const ans = [];
                 for (const bol of bolList) {
@@ -700,16 +720,20 @@ const undoBOLService = async (user, bol_code) => {
         }
 
         let previousStatus = null;
+        let previousWarehouseId = null;
         let entityType = null;
 
         if (bol.order && bol.order.histories.length > 1) {
             entityType = 'order';
             const sortedHistories = [...bol.order.histories].reverse();
             previousStatus = sortedHistories[1]?.new_status;
+            // Lấy previous_warehouse_id từ metadata của history hiện tại (trước khi undo)
+            previousWarehouseId = sortedHistories[0]?.metadata?.previous_warehouse_id || null;
         } else if (bol.consignment && bol.consignment.histories.length > 1) {
             entityType = 'consignment';
             const sortedHistories = [...bol.consignment.histories].reverse();
             previousStatus = sortedHistories[1]?.new_status;
+            previousWarehouseId = sortedHistories[0]?.metadata?.previous_warehouse_id || null;
         } else if (bol.anonymous && bol.anonymous.histories.length > 1) {
             entityType = 'anonymous';
             const sortedHistories = [...bol.anonymous.histories].reverse();
@@ -731,16 +755,16 @@ const undoBOLService = async (user, bol_code) => {
 
         if (previousStatus) {
             if (bol.order_id) {
-                await bol.update({ status: previousStatus }, { transaction });
+                await bol.update({ status: previousStatus, current_warehouse_id: previousWarehouseId }, { transaction });
                 const order = await Order.findOne({ where: { id: bol.order_id }, transaction });
-                await order.update({ status: previousStatus }, { user, transaction });
+                await order.update({ status: previousStatus, current_warehouse_id: previousWarehouseId }, { user, transaction });
             } else if (bol.consignment_id) {
-                await bol.update({ status: previousStatus }, { transaction });
+                await bol.update({ status: previousStatus, current_warehouse_id: previousWarehouseId }, { transaction });
                 const consignment = await Consignment.findOne({
                     where: { id: bol.consignment_id },
                     transaction,
                 });
-                await consignment.update({ status: previousStatus }, { user, transaction });
+                await consignment.update({ status: previousStatus, current_warehouse_id: previousWarehouseId }, { user, transaction });
             } else if (bol.anonymous_id) {
                 await bol.update({ status: previousStatus }, { transaction });
                 const anonymous = await AnonymousConsignment.findOne({

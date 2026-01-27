@@ -357,7 +357,7 @@ const cancelTransactionService = async (user, id) => {
             return responseCodes.NOT_FOUND;
         }
 
-        if (transaction.status !== 'processing') {
+        if (transaction.status !== 'processing' && transaction.status !== 'pending') {
             return responseCodes.INVALID;
         }
 
@@ -453,6 +453,9 @@ const queryTransactionService = async (user, query) => {
         const pageSize = parseInt(query.pageSize) || 50;
         if (user.userType === 'customer') {
             conditions.customer_id = user.id;
+        } else if (query.customer_id) {
+            // Employee filtering by specific customer
+            conditions.customer_id = query.customer_id;
         }
 
         if (query.status && query.status.length > 0) {
@@ -504,7 +507,7 @@ const queryTransactionService = async (user, query) => {
         }
 
         const transactions = await Transaction.findAndCountAll({
-            order: [['update_at', 'DESC']],
+            order: [['create_at', 'DESC']],
             include: [
                 {
                     model: Employee,

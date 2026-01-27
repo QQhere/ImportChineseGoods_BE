@@ -264,13 +264,17 @@ const queryConsignmentService = async (user, query, page, pageSize) => {
                 conditions.status = query.status;
             }
             if (query?.search) {
+                const searchPattern = `%${query.search.replace(/[%_]/g, '\\$&')}%`;
                 conditions[Op.or] = [
-                    { customer_id: { [Op.like]: `%${query.search}%` } },
-                    { id: { [Op.like]: `%${query.search}%` } },
-                    Sequelize.literal(`EXISTS (
-                        SELECT 1 FROM bols AS bol
-                        WHERE bol.consignment_id = Consignment.id AND bol.bol_code LIKE '%${query.search}%'
-                    )`),
+                    { customer_id: { [Op.like]: searchPattern } },
+                    { id: { [Op.like]: searchPattern } },
+                    {
+                        id: {
+                            [Op.in]: Sequelize.literal(
+                                `(SELECT consignment_id FROM bols WHERE bol_code LIKE ${sequelize.escape(searchPattern)})`
+                            ),
+                        },
+                    },
                 ];
             }
 

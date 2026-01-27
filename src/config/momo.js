@@ -1,11 +1,11 @@
 require('dotenv').config();
 
 module.exports = {
-    partnerCode: process.env.MOMO_PARTNER_CODE || 'MOMOBKUN20180529',
-    accessKey: process.env.MOMO_ACCESS_KEY || 'klm05TvNBzhg7h7j',
-    secretKey: process.env.MOMO_SECRET_KEY || 'at67qH6mk8w5Y1nAyMoYKMWACiEi2bsa',
+    partnerCode: process.env.MOMO_PARTNER_CODE,
+    accessKey: process.env.MOMO_ACCESS_KEY,
+    secretKey: process.env.MOMO_SECRET_KEY,
 
-    endpoint: process.env.MOMO_API_ENDPOINT || 'https://test-payment.momo.vn',
+    endpoint: process.env.MOMO_API_ENDPOINT,
 
     redirectUrl: process.env.MOMO_REDIRECT_URL,
     ipnUrl: process.env.MOMO_IPN_URL,

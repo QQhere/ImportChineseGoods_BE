@@ -6,7 +6,22 @@ const RefreshToken = sequelize.models.RefreshToken;
 
 const ACCESS_TOKEN_EXPIRE = process.env.ACCESS_TOKEN_EXPIRE || '15m';
 const REFRESH_TOKEN_EXPIRE = process.env.REFRESH_TOKEN_EXPIRE || '30d';
-const REFRESH_TOKEN_EXPIRE_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Parse REFRESH_TOKEN_EXPIRE to milliseconds
+const parseExpireToMs = (expire) => {
+    const match = expire.match(/^(\d+)([smhd])$/);
+    if (!match) return 30 * 24 * 60 * 60 * 1000; // default 30 days
+    const value = parseInt(match[1]);
+    const unit = match[2];
+    switch (unit) {
+        case 's': return value * 1000;
+        case 'm': return value * 60 * 1000;
+        case 'h': return value * 60 * 60 * 1000;
+        case 'd': return value * 24 * 60 * 60 * 1000;
+        default: return 30 * 24 * 60 * 60 * 1000;
+    }
+};
+const REFRESH_TOKEN_EXPIRE_MS = parseExpireToMs(REFRESH_TOKEN_EXPIRE);
 
 const generateAccessToken = (payload) => {
     return jwt.sign(payload, process.env.JWT_SECRET, {
@@ -70,14 +85,32 @@ const verifyRefreshToken = async (refreshToken) => {
 const rotateRefreshToken = async (oldRefreshToken, deviceInfo = null, ipAddress = null) => {
     const tokenHash = hashToken(oldRefreshToken);
 
+    // Tìm token (bao gồm cả đã revoked để detect reuse)
     const storedToken = await RefreshToken.findOne({
         where: {
             token_hash: tokenHash,
-            is_revoked: false,
         },
     });
 
-    if (!storedToken || storedToken.isExpired()) {
+    if (!storedToken) {
+        return null;
+    }
+
+    // SECURITY: Phát hiện token reuse - token đã bị revoked nhưng vẫn được sử dụng
+    // Đây có thể là dấu hiệu của hacker đang cố sử dụng token bị đánh cắp
+    if (storedToken.is_revoked) {
+        // Revoke TẤT CẢ token của user này (buộc đăng nhập lại trên mọi thiết bị)
+        await revokeAllUserTokens(storedToken.user_id, storedToken.user_type);
+
+        return {
+            error: 'TOKEN_REUSE_DETECTED',
+            userId: storedToken.user_id,
+            userType: storedToken.user_type,
+        };
+    }
+
+    if (storedToken.isExpired()) {
+        await storedToken.destroy();
         return null;
     }
 
@@ -172,6 +205,8 @@ const generateTokensForLogin = async (user, userType, req) => {
     return { accessToken, refreshToken };
 };
 
+const ACCESS_TOKEN_EXPIRE_MS = parseExpireToMs(ACCESS_TOKEN_EXPIRE);
+
 module.exports = {
     generateAccessToken,
     generateRefreshToken,
@@ -186,4 +221,6 @@ module.exports = {
     generateTokensForLogin,
     ACCESS_TOKEN_EXPIRE,
     REFRESH_TOKEN_EXPIRE,
+    ACCESS_TOKEN_EXPIRE_MS,
+    REFRESH_TOKEN_EXPIRE_MS,
 };

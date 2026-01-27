@@ -47,7 +47,7 @@ router.patch(
 );
 router.patch('/cancel/:id', checkPermission(PERMISSIONS.COMPLAINTS.DELETE), deleteComplaint);
 
-router.get('/order/:orderId', checkPermission(PERMISSIONS.COMPLAINTS.VIEW), getComplaintsByOrderId);
+router.get('/order/:orderId', checkPermission(PERMISSIONS.COMPLAINTS.VIEW, { allowCustomer: true }), getComplaintsByOrderId);
 router.get(
     '/consignment/:consignmentId',
     checkPermission(PERMISSIONS.COMPLAINTS.VIEW),

@@ -352,14 +352,25 @@ module.exports = (sequelize) => {
                 employeeName = employee?.name || null;
             }
 
-            // Tạo note với thông tin kho nếu status liên quan đến kho
-            let note = `Đơn hàng ${order.id} chuyển từ ${order._previousDataValues.status} sang ${order.status}`;
-            const warehouseStatuses = ['cn_warehouse', 'vn_warehouse'];
-            if (warehouseStatuses.includes(order.status) && order.current_warehouse_id) {
+            // Tạo note với thông tin kho
+            let note = '';
+
+            if (order.current_warehouse_id) {
                 const warehouse = await Warehouse.findByPk(order.current_warehouse_id);
-                if (warehouse) {
-                    note = `Đơn hàng ${order.id} về kho ${warehouse.name} - ${order.status}`;
-                }
+                note = warehouse ? `Nhập kho ${warehouse.name}` : 'Nhập kho';
+            } else {
+                // Các trạng thái khác
+                const statusLabels = {
+                    waiting_deposit: 'Chờ đặt cọc',
+                    deposited: 'Đã đặt cọc',
+                    ordering: 'Đang đặt hàng',
+                    shop_shipping: 'Shop đang giao',
+                    in_transit: 'Đang vận chuyển',
+                    waiting_export: 'Chờ xuất kho',
+                    exported: 'Đã xuất kho',
+                    cancelled: 'Đã hủy',
+                };
+                note = statusLabels[order.status] || order.status;
             }
 
             await History.create(
@@ -374,6 +385,10 @@ module.exports = (sequelize) => {
                     performed_by: employeeId ? 'employee' : 'system',
                     action_time: new Date(),
                     note,
+                    metadata: {
+                        previous_warehouse_id: order._previousDataValues.current_warehouse_id,
+                        current_warehouse_id: order.current_warehouse_id,
+                    },
                 },
                 { transaction: options.transaction }
             );
@@ -394,15 +409,24 @@ module.exports = (sequelize) => {
             });
 
             if (delivery) {
-                delivery.total_amount =
-                    delivery.orders.reduce((acc, cur) => acc + cur.total_amount, 0) +
-                    (delivery.incurred_fee || 0);
-
-                delivery.amount_paid = delivery.orders.reduce(
-                    (acc, cur) => acc + cur.amount_paid,
+                const ordersTotal = delivery.orders.reduce(
+                    (acc, cur) => acc + Number(cur.total_amount || 0),
                     0
                 );
-                delivery.outstanding_amount = delivery.total_amount - delivery.amount_paid;
+                const ordersAmountPaid = delivery.orders.reduce(
+                    (acc, cur) => acc + Number(cur.amount_paid || 0),
+                    0
+                );
+                const ordersOutstanding = delivery.orders.reduce(
+                    (acc, cur) => acc + Number(cur.outstanding_amount || 0),
+                    0
+                );
+                const incurredFee = Number(delivery.incurred_fee || 0);
+
+                delivery.total_amount = ordersTotal + incurredFee;
+                delivery.amount_paid = ordersAmountPaid;
+                // outstanding = còn nợ đơn + phí phát sinh (chưa thanh toán)
+                delivery.outstanding_amount = ordersOutstanding + incurredFee;
 
                 await delivery.save({ transaction });
             }

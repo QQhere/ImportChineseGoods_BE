@@ -9,6 +9,7 @@ const whiteLists = [
     '/customer/forgot-password',
     '/customer/reset-password',
     '/employee/login',
+    '/employee/refresh',
     '/oauth/google',
     '/oauth/google/callback',
     '/auth/refresh',

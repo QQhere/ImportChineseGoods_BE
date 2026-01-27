@@ -16,6 +16,7 @@ const {
 } = require('../services/customerService');
 const { handleServiceResponse, badRequestResponse } = require('../utils/responseWrapper');
 const emailService = require('../services/emailService');
+const { ACCESS_TOKEN_EXPIRE_MS, REFRESH_TOKEN_EXPIRE_MS } = require('../services/tokenService');
 
 const getCookieOptions = (maxAge) => ({
     httpOnly: true,
@@ -43,8 +44,8 @@ const handleLogin = async (req, res) => {
     const result = await loginCustomerService(req.body, req);
 
     if (result.EC === 0 && result.DT?.access_token) {
-        res.cookie('access_token', result.DT.access_token, getCookieOptions(15 * 60 * 1000));
-        res.cookie('refresh_token', result.DT.refresh_token, getCookieOptions(30 * 24 * 60 * 60 * 1000));
+        res.cookie('access_token', result.DT.access_token, getCookieOptions(ACCESS_TOKEN_EXPIRE_MS));
+        res.cookie('refresh_token', result.DT.refresh_token, getCookieOptions(REFRESH_TOKEN_EXPIRE_MS));
 
         return res.status(result.status || 200).json({
             EC: result.EC,
@@ -172,8 +173,8 @@ const handleRefreshToken = async (req, res) => {
     const result = await refreshTokenService(refreshToken, req);
 
     if (result.EC === 0) {
-        res.cookie('access_token', result.DT.access_token, getCookieOptions(15 * 60 * 1000));
-        res.cookie('refresh_token', result.DT.refresh_token, getCookieOptions(30 * 24 * 60 * 60 * 1000));
+        res.cookie('access_token', result.DT.access_token, getCookieOptions(ACCESS_TOKEN_EXPIRE_MS));
+        res.cookie('refresh_token', result.DT.refresh_token, getCookieOptions(REFRESH_TOKEN_EXPIRE_MS));
 
         return res.status(200).json({
             EC: 0,
@@ -182,8 +183,14 @@ const handleRefreshToken = async (req, res) => {
         });
     }
 
+    // Clear cookies for any error
     res.clearCookie('access_token');
     res.clearCookie('refresh_token');
+
+    // Token reuse detected - return 403 with special code
+    if (result.EC === -3) {
+        return res.status(403).json(result);
+    }
 
     return res.status(401).json(result);
 };

@@ -29,7 +29,6 @@ const PERMISSIONS = {
         VIEW: 'orders.view',
         CREATE: 'orders.create',
         EDIT: 'orders.edit',
-        DELETE: 'orders.delete',
         APPROVE: 'orders.approve',
         CANCEL: 'orders.cancel',
     },
@@ -38,22 +37,18 @@ const PERMISSIONS = {
         VIEW: 'consignments.view',
         CREATE: 'consignments.create',
         EDIT: 'consignments.edit',
-        DELETE: 'consignments.delete',
         CANCEL: 'consignments.cancel',
     },
 
     CUSTOMERS: {
         VIEW: 'customers.view',
-        CREATE: 'customers.create',
         EDIT: 'customers.edit',
-        DELETE: 'customers.delete',
     },
 
     EMPLOYEES: {
         VIEW: 'employees.view',
         CREATE: 'employees.create',
         EDIT: 'employees.edit',
-        DELETE: 'employees.delete',
     },
 
     WAREHOUSE_TQ: {
@@ -74,36 +69,31 @@ const PERMISSIONS = {
         VIEW: 'delivery.view',
         CREATE: 'delivery.create',
         EDIT: 'delivery.edit',
-        DELETE: 'delivery.delete',
+        CANCEL: 'delivery.cancel',
         EXPORT: 'delivery.export',
     },
 
     TRANSACTIONS: {
         VIEW: 'transactions.view',
         CREATE: 'transactions.create',
-        EDIT: 'transactions.edit',
-        DELETE: 'transactions.delete',
         APPROVE: 'transactions.approve',
     },
 
     COMPLAINTS: {
         VIEW: 'complaints.view',
-        CREATE: 'complaints.create',
         EDIT: 'complaints.edit',
-        DELETE: 'complaints.delete',
+        CANCEL: 'complaints.cancel',
     },
 
     RETURNS: {
         VIEW: 'returns.view',
         CREATE: 'returns.create',
         EDIT: 'returns.edit',
-        DELETE: 'returns.delete',
-        APPROVE: 'returns.approve',
+        CANCEL: 'returns.cancel',
     },
 
     STATISTICS: {
         VIEW: 'statistics.view',
-        EXPORT: 'statistics.export',
     },
 
     PARAMETERS: {
@@ -147,12 +137,9 @@ const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.DELIVERY.VIEW,
         PERMISSIONS.TRANSACTIONS.VIEW,
         PERMISSIONS.TRANSACTIONS.CREATE,
-        PERMISSIONS.TRANSACTIONS.EDIT,
         PERMISSIONS.TRANSACTIONS.APPROVE,
         PERMISSIONS.STATISTICS.VIEW,
-        PERMISSIONS.STATISTICS.EXPORT,
         PERMISSIONS.RETURNS.VIEW,
-        PERMISSIONS.RETURNS.APPROVE,
     ],
 
     sales: [
@@ -175,6 +162,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.RETURNS.VIEW,
         PERMISSIONS.RETURNS.CREATE,
         PERMISSIONS.RETURNS.EDIT,
+        PERMISSIONS.RETURNS.CANCEL,
     ],
 
     warehouse: [
@@ -187,6 +175,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         PERMISSIONS.DELIVERY.VIEW,
         PERMISSIONS.DELIVERY.CREATE,
         PERMISSIONS.DELIVERY.EDIT,
+        PERMISSIONS.DELIVERY.CANCEL,
         PERMISSIONS.DELIVERY.EXPORT,
         PERMISSIONS.ORDERS.VIEW,
         PERMISSIONS.CONSIGNMENTS.VIEW,
@@ -196,31 +185,24 @@ const DEFAULT_ROLE_PERMISSIONS = {
 
 const PERMISSION_METADATA = {
     [MODULES.ORDERS]: {
-        name: 'Đơn đặt hàng',
+        name: 'Quản lý đơn đặt hàng',
         icon: 'ShoppingCartOutlined',
-        actions: [
-            ACTIONS.VIEW,
-            ACTIONS.CREATE,
-            ACTIONS.EDIT,
-            ACTIONS.DELETE,
-            ACTIONS.APPROVE,
-            ACTIONS.CANCEL,
-        ],
+        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.APPROVE, ACTIONS.CANCEL],
     },
     [MODULES.CONSIGNMENTS]: {
-        name: 'Đơn ký gửi',
+        name: 'Quản lý đơn ký gửi',
         icon: 'InboxOutlined',
-        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE, ACTIONS.CANCEL],
+        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.CANCEL],
     },
     [MODULES.CUSTOMERS]: {
-        name: 'Khách hàng',
+        name: 'Quản lý khách hàng',
         icon: 'UserOutlined',
-        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE],
+        actions: [ACTIONS.VIEW, ACTIONS.EDIT],
     },
     [MODULES.EMPLOYEES]: {
-        name: 'Nhân viên',
+        name: 'Quản lý nhân viên',
         icon: 'TeamOutlined',
-        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE],
+        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT],
     },
     [MODULES.WAREHOUSE_TQ]: {
         name: 'Kho Trung Quốc',
@@ -235,27 +217,27 @@ const PERMISSION_METADATA = {
     [MODULES.DELIVERY]: {
         name: 'Phiếu giao hàng',
         icon: 'CarOutlined',
-        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE, ACTIONS.EXPORT],
+        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.CANCEL, ACTIONS.EXPORT],
     },
     [MODULES.TRANSACTIONS]: {
-        name: 'Giao dịch',
+        name: 'Quản lý giao dịch',
         icon: 'DollarOutlined',
-        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE, ACTIONS.APPROVE],
+        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.APPROVE],
     },
     [MODULES.COMPLAINTS]: {
-        name: 'Khiếu nại',
+        name: 'Quản lý khiếu nại',
         icon: 'ExclamationCircleOutlined',
-        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE],
+        actions: [ACTIONS.VIEW, ACTIONS.EDIT, ACTIONS.CANCEL],
     },
     [MODULES.RETURNS]: {
         name: 'Đơn hoàn trả',
         icon: 'RollbackOutlined',
-        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE, ACTIONS.APPROVE],
+        actions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.CANCEL],
     },
     [MODULES.STATISTICS]: {
-        name: 'Thống kê',
+        name: 'Thống kê báo cáo',
         icon: 'BarChartOutlined',
-        actions: [ACTIONS.VIEW, ACTIONS.EXPORT],
+        actions: [ACTIONS.VIEW],
     },
     [MODULES.PARAMETERS]: {
         name: 'Tham số hệ thống',

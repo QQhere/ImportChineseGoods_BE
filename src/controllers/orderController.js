@@ -162,7 +162,7 @@ const createOrderRefund = async (req, res) => {
 };
 
 const getOrderPaymentHistory = async (req, res) => {
-    const result = await getOrderPaymentHistoryService(req.params.id);
+    const result = await getOrderPaymentHistoryService(req.params.id, req.user);
     return handleServiceResponse(res, result);
 };
 

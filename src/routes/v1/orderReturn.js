@@ -30,7 +30,7 @@ router.put('/:id/confirm-shipped', checkRole('include', ['customer']), customerC
 
 router.get('/stats', checkPermission(PERMISSIONS.RETURNS.VIEW), getOrderReturnStats);
 router.get('/refundable-amount', checkPermission(PERMISSIONS.RETURNS.VIEW), getRefundableAmount);
-router.get('/', checkPermission(PERMISSIONS.RETURNS.VIEW), queryOrderReturns);
+router.get('/', checkPermission(PERMISSIONS.RETURNS.VIEW, { allowCustomer: true }), queryOrderReturns);
 router.get('/code/:returnCode', getOrderReturnByCode);
 router.get('/:id', checkPermission(PERMISSIONS.RETURNS.VIEW), getOrderReturnById);
 

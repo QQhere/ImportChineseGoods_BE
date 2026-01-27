@@ -320,6 +320,142 @@ const handleIpnCallback = async (data) => {
     }
 };
 
+const handleCallbackUpdate = async (momoOrderId, data) => {
+    const dbTransaction = await sequelize.transaction();
+
+    try {
+        const momoTransaction = await MomoTransaction.findOne({
+            where: { momo_order_id: momoOrderId },
+            include: [{ model: Transaction, as: 'transaction' }],
+            transaction: dbTransaction,
+        });
+
+        if (!momoTransaction) {
+            await dbTransaction.rollback();
+            return { success: false, message: 'MoMo transaction not found' };
+        }
+
+        // Nếu đã xử lý rồi thì bỏ qua
+        if (momoTransaction.status === 'completed' || momoTransaction.status === 'failed') {
+            await dbTransaction.rollback();
+            return { success: true, message: 'Already processed' };
+        }
+
+        const transaction = momoTransaction.transaction;
+        if (!transaction) {
+            await dbTransaction.rollback();
+            return { success: false, message: 'Transaction not found' };
+        }
+
+        // Cập nhật MomoTransaction
+        await momoTransaction.update(
+            {
+                result_code: data.resultCode,
+                message: data.message,
+                momo_trans_id: data.transId,
+                status: data.resultCode === 0 ? 'completed' : 'failed',
+            },
+            { transaction: dbTransaction }
+        );
+
+        if (data.resultCode === 0) {
+            // Thanh toán thành công
+            const customer = await Customer.findByPk(transaction.customer_id, {
+                transaction: dbTransaction,
+            });
+
+            if (!customer) {
+                await dbTransaction.rollback();
+                return { success: false, message: 'Customer not found' };
+            }
+
+            const amount = parseFloat(transaction.value);
+            const category = transaction.category;
+
+            if (category === TRANSACTION_CATEGORY.DEPOSIT) {
+                // Nạp tiền vào ví
+                const newBalance = parseFloat(customer.balance) + amount;
+
+                await transaction.update(
+                    {
+                        balance_after: newBalance,
+                        content: `Nạp tiền qua MoMo - ${data.transId}`,
+                        status: TRANSACTION_STATUS.COMPLETED,
+                        approved_at: new Date(),
+                    },
+                    { transaction: dbTransaction }
+                );
+
+                await customer.update({ balance: newBalance }, { transaction: dbTransaction });
+
+            } else if (category === TRANSACTION_CATEGORY.PAYMENT && transaction.order_id) {
+                // Thanh toán/Đặt cọc đơn hàng
+                const order = await Order.findByPk(transaction.order_id, {
+                    transaction: dbTransaction,
+                });
+
+                if (order) {
+                    const newAmountPaid = parseFloat(order.amount_paid || 0) + amount;
+                    const totalAmount = parseFloat(order.total_amount || 0);
+
+                    const orderUpdateData = { amount_paid: newAmountPaid };
+
+                    if (newAmountPaid >= totalAmount) {
+                        orderUpdateData.payment_status = 'paid';
+                    } else if (newAmountPaid > 0) {
+                        orderUpdateData.payment_status = 'partial_paid';
+                    }
+
+                    // Nếu đơn hàng đang chờ đặt cọc
+                    if (order.status === 'waiting_deposit') {
+                        const minDeposit = Math.ceil(
+                            (customer.deposit_rate / 100) * order.commodity_money * order.applicable_rate
+                        );
+                        if (newAmountPaid >= minDeposit) {
+                            orderUpdateData.status = 'deposited';
+                        }
+                    }
+
+                    await order.update(orderUpdateData, { transaction: dbTransaction });
+
+                    await transaction.update(
+                        {
+                            content: `Thanh toán đơn hàng ${order.id} qua MoMo - ${data.transId}`,
+                            status: TRANSACTION_STATUS.COMPLETED,
+                            approved_at: new Date(),
+                        },
+                        { transaction: dbTransaction }
+                    );
+                }
+            }
+
+            // Gửi email thông báo
+            const emailService = require('./emailService');
+            emailService
+                .sendPaymentSuccessEmail(
+                    customer.email,
+                    customer.name,
+                    amount,
+                    transaction.order_id
+                )
+                .catch((err) => logger.logError('Failed to send payment email', err));
+        } else {
+            // Thanh toán thất bại
+            await transaction.update(
+                { status: TRANSACTION_STATUS.CANCELLED },
+                { transaction: dbTransaction }
+            );
+        }
+
+        await dbTransaction.commit();
+        return { success: true, message: 'Callback processed successfully' };
+    } catch (error) {
+        await dbTransaction.rollback();
+        logger.logError('Momo callback update error', error);
+        return { success: false, message: 'Processing error', error: error.message };
+    }
+};
+
 const queryTransactionStatus = async (orderId) => {
     try {
         const requestId = momoSignature.generateRequestId();
@@ -396,6 +532,7 @@ const getCustomerMomoTransactions = async (customerId, options = {}) => {
 module.exports = {
     createPaymentRequest,
     handleIpnCallback,
+    handleCallbackUpdate,
     queryTransactionStatus,
     getCustomerMomoTransactions,
 };

@@ -62,7 +62,7 @@ const confirmProcess = async (req, res) => {
 };
 
 const getComplaintsByOrderId = async (req, res) => {
-    const result = await getComplaintsByOrderIdService(req.params.orderId);
+    const result = await getComplaintsByOrderIdService(req.params.orderId, req.user);
     return handleServiceResponse(res, result);
 };
 

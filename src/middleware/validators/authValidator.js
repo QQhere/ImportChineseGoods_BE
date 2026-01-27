@@ -47,7 +47,9 @@ const validateCustomerRegistration = [
         .notEmpty()
         .withMessage('Mật khẩu không được để trống')
         .isLength({ min: 8 })
-        .withMessage('Mật khẩu phải có ít nhất 8 ký tự'),
+        .withMessage('Mật khẩu phải có ít nhất 8 ký tự')
+        .matches(/^(?=.*[a-zA-Z])(?=.*[0-9])/)
+        .withMessage('Mật khẩu phải chứa cả chữ và số'),
 
     body('address')
         .optional()
@@ -108,7 +110,9 @@ const validateEmployeeRegistration = [
         .notEmpty()
         .withMessage('Mật khẩu không được để trống')
         .isLength({ min: 8 })
-        .withMessage('Mật khẩu phải có ít nhất 8 ký tự'),
+        .withMessage('Mật khẩu phải có ít nhất 8 ký tự')
+        .matches(/^(?=.*[a-zA-Z])(?=.*[0-9])/)
+        .withMessage('Mật khẩu phải chứa cả chữ và số'),
 
     body('role')
         .notEmpty()
@@ -134,7 +138,9 @@ const validateChangePassword = [
         .notEmpty()
         .withMessage('Mật khẩu mới không được để trống')
         .isLength({ min: 8 })
-        .withMessage('Mật khẩu mới phải có ít nhất 8 ký tự'),
+        .withMessage('Mật khẩu mới phải có ít nhất 8 ký tự')
+        .matches(/^(?=.*[a-zA-Z])(?=.*[0-9])/)
+        .withMessage('Mật khẩu mới phải chứa cả chữ và số'),
 
     body('confirmPassword')
         .notEmpty()

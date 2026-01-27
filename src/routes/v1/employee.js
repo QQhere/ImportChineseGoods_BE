@@ -3,6 +3,7 @@ const {
     createEmployee,
     handleLogin,
     handleLogout,
+    handleRefreshToken,
     getAllEmployee,
     getEmployeeById,
     editInfo,
@@ -32,6 +33,7 @@ router.post(
     createEmployee
 );
 router.post('/login', loginLimiter, handleLogin);
+router.post('/refresh', handleRefreshToken);
 router.post('/logout', checkRole('exclude', ['customer']), handleLogout);
 router.get(
     '/search',
