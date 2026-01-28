@@ -7,7 +7,6 @@ const RefreshToken = sequelize.models.RefreshToken;
 const ACCESS_TOKEN_EXPIRE = process.env.ACCESS_TOKEN_EXPIRE || '15m';
 const REFRESH_TOKEN_EXPIRE = process.env.REFRESH_TOKEN_EXPIRE || '30d';
 
-// Parse REFRESH_TOKEN_EXPIRE to milliseconds
 const parseExpireToMs = (expire) => {
     const match = expire.match(/^(\d+)([smhd])$/);
     if (!match) return 30 * 24 * 60 * 60 * 1000; // default 30 days
@@ -85,7 +84,6 @@ const verifyRefreshToken = async (refreshToken) => {
 const rotateRefreshToken = async (oldRefreshToken, deviceInfo = null, ipAddress = null) => {
     const tokenHash = hashToken(oldRefreshToken);
 
-    // Tìm token (bao gồm cả đã revoked để detect reuse)
     const storedToken = await RefreshToken.findOne({
         where: {
             token_hash: tokenHash,
@@ -96,10 +94,7 @@ const rotateRefreshToken = async (oldRefreshToken, deviceInfo = null, ipAddress 
         return null;
     }
 
-    // SECURITY: Phát hiện token reuse - token đã bị revoked nhưng vẫn được sử dụng
-    // Đây có thể là dấu hiệu của hacker đang cố sử dụng token bị đánh cắp
     if (storedToken.is_revoked) {
-        // Revoke TẤT CẢ token của user này (buộc đăng nhập lại trên mọi thiết bị)
         await revokeAllUserTokens(storedToken.user_id, storedToken.user_type);
 
         return {

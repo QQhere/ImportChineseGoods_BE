@@ -9,7 +9,6 @@ const cors = require('cors');
 const app = express();
 const port = process.env.PORT || 8080;
 
-// Security headers with Helmet
 app.use(
     helmet({
         contentSecurityPolicy: {
@@ -24,7 +23,6 @@ app.use(
     })
 );
 
-//config cors
 const allowedOrigins = [
     'http://localhost:3000',
     process.env.FRONTEND_URL,
@@ -34,7 +32,6 @@ const allowedOrigins = [
 app.use(
     cors({
         origin: (origin, callback) => {
-            // Allow requests with no origin (mobile apps, Postman, etc.)
             if (!origin) {
                 return callback(null, true);
             }
@@ -56,29 +53,22 @@ app.use(
 
 app.options('*', cors());
 
-//config req.body
-app.use(express.json()); // for json
-app.use(express.urlencoded({ extended: true })); // for form data
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
-//config cookie parser
 app.use(cookieParser());
 
-// Passport configuration for OAuth
 const passport = require('./config/passport');
 app.use(passport.initialize());
 
-//input sanitization middleware
 const { sanitizeAll } = require('./middleware/sanitization');
 app.use(sanitizeAll);
 
-//request logging middleware
 const requestLogger = require('./middleware/requestLogger');
 app.use(requestLogger);
 
-//config template engine
 configViewEngine(app);
 
-//khai báo route
 app.use('/v1/api/', router);
 
 require('./setup/setupDatabase')();

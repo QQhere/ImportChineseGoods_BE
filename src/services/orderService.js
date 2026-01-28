@@ -789,7 +789,6 @@ const confirmOrderPaymentService = async (user, orderId, data) => {
             { transaction, user }
         );
 
-        // Cập nhật số dư khách hàng
         await customer.update(
             {
                 balance: newBalance,
@@ -797,7 +796,6 @@ const confirmOrderPaymentService = async (user, orderId, data) => {
             { transaction }
         );
 
-        // Tạo transaction record
         await Transaction.create(
             {
                 customer_id: order.customer_id,
@@ -940,7 +938,6 @@ const createOrderRefundService = async (user, orderId, data) => {
 
 const getOrderPaymentHistoryService = async (orderId, user) => {
     try {
-        // Nếu là customer, kiểm tra quyền sở hữu đơn hàng
         if (user?.userType === 'customer') {
             const order = await Order.findOne({ where: { id: orderId } });
             if (!order || order.customer_id !== user.id) {

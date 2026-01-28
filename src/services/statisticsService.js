@@ -18,12 +18,9 @@ const normalQuery = async (query) => {
         conditions.create_at = { [Op.between]: query.dateRange };
     }
 
-    // Filter theo khách hàng cụ thể
     if (query?.customer && query.customer !== 'all') {
         conditions.customer_id = query.customer;
-    }
-    // Filter theo nhân viên phụ trách (employee_id của khách hàng)
-    else if (query?.employee && query.employee !== 'all') {
+    } else if (query?.employee && query.employee !== 'all') {
         const customerIds = await Customer.findAll({
             attributes: ['id'],
             where: { employee_id: query.employee },
@@ -111,14 +108,11 @@ const getOrderService = async (query, page, pageSize) => {
             replacements.toDate = query.dateRange[1];
         }
 
-        // Filter theo khách hàng cụ thể
         if (query.customer && query.customer !== 'all') {
             whereClauseOrder.push('o.customer_id = :customerId');
             whereClauseConsignment.push('csg.customer_id = :customerId');
             replacements.customerId = query.customer;
-        }
-        // Filter theo nhân viên phụ trách
-        else if (query.employee && query.employee !== 'all') {
+        } else if (query.employee && query.employee !== 'all') {
             if (conditions.customer_id && conditions.customer_id[Op.in]) {
                 whereClauseOrder.push('o.customer_id IN (:customerIds)');
                 whereClauseConsignment.push('csg.customer_id IN (:customerIds)');

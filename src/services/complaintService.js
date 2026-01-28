@@ -206,7 +206,6 @@ const confirmProcessService = async (user, id) => {
 
 const getComplaintsByOrderIdService = async (orderId, user) => {
     try {
-        // Nếu là customer, kiểm tra quyền sở hữu đơn hàng
         if (user?.userType === 'customer') {
             const order = await Order.findOne({ where: { id: orderId } });
             if (!order || order.customer_id !== user.id) {

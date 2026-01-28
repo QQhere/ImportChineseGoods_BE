@@ -19,7 +19,6 @@ const checkPermission = (requiredPermissions, options = {}) => {
 
             const { role, userType, permissions: userPermissions } = req.user;
 
-            // Cho phép customer nếu option allowCustomer = true
             if (userType === 'customer') {
                 if (allowCustomer) {
                     return next();

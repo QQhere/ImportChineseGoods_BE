@@ -246,14 +246,12 @@ module.exports = (sequelize) => {
                 employeeName = employee?.name || null;
             }
 
-            // Tạo note với thông tin kho
             let note = '';
 
             if (consignment.current_warehouse_id) {
                 const warehouse = await Warehouse.findByPk(consignment.current_warehouse_id);
                 note = warehouse ? `Nhập kho ${warehouse.name}` : 'Nhập kho';
             } else {
-                // Các trạng thái khác
                 const statusLabels = {
                     shop_shipping: 'Shop đang giao',
                     in_transit: 'Đang vận chuyển',
@@ -312,7 +310,6 @@ module.exports = (sequelize) => {
 
                 delivery.total_amount = consignmentsTotal + incurredFee;
                 delivery.amount_paid = consignmentsAmountPaid;
-                // outstanding = còn nợ đơn ký gửi + phí phát sinh (chưa thanh toán)
                 delivery.outstanding_amount = consignmentsOutstanding + incurredFee;
 
                 await delivery.save({ transaction: options.transaction });

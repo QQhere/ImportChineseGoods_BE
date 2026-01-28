@@ -33,7 +33,6 @@ const googleCallback = (req, res, next) => {
         try {
             const successRedirect = process.env.OAUTH_SUCCESS_REDIRECT;
 
-            // Log OAuth callback for debugging (only non-sensitive data)
             logger.logAuth('Google OAuth callback', customer?.id || 'unknown', {
                 hasError: !!err,
                 hasCustomer: !!customer,

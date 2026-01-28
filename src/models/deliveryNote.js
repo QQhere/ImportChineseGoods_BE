@@ -117,8 +117,6 @@ module.exports = (sequelize) => {
     DeliveryNote.beforeUpdate(async (deliveryNote, options) => {
         const History = sequelize.models.History;
 
-        // Không tự động tính outstanding_amount ở đây
-        // Logic đã được handle ở Order/Consignment hooks với incurred_fee
         if (deliveryNote._previousDataValues.status !== deliveryNote.status) {
             const employeeId = options.user?.id || null;
 

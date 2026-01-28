@@ -164,11 +164,9 @@ const handleRefreshToken = async (req, res) => {
         });
     }
 
-    // Clear cookies for any error
     res.clearCookie('access_token');
     res.clearCookie('refresh_token');
 
-    // Token reuse detected - return 403 with special code
     if (result.EC === -3) {
         return res.status(403).json(result);
     }

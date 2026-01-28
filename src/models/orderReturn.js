@@ -394,7 +394,6 @@ module.exports = (sequelize) => {
             );
         }
 
-        // Track info changes (pickup_address, pickup_contact_name, pickup_contact_phone, staff_note, customer_note, reason)
         const trackedFields = {
             pickup_address: 'Địa chỉ lấy hàng',
             pickup_contact_name: 'Người liên hệ',

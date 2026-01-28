@@ -215,7 +215,6 @@ const updateBOLService = async (user, bol_code, data) => {
 
         if (entityToUpdate) {
             if (entityType === 'return') {
-                // Đơn trả hàng: cập nhật return_status thay vì status
                 const returnUpdateData = {
                     return_status: newStatus === BOL_STATUS.DESTINATION_WAREHOUSE_RECEIVED ? 'received' : 'shipping',
                 };
@@ -727,7 +726,6 @@ const undoBOLService = async (user, bol_code) => {
             entityType = 'order';
             const sortedHistories = [...bol.order.histories].reverse();
             previousStatus = sortedHistories[1]?.new_status;
-            // Lấy previous_warehouse_id từ metadata của history hiện tại (trước khi undo)
             previousWarehouseId = sortedHistories[0]?.metadata?.previous_warehouse_id || null;
         } else if (bol.consignment && bol.consignment.histories.length > 1) {
             entityType = 'consignment';
@@ -740,7 +738,6 @@ const undoBOLService = async (user, bol_code) => {
             previousStatus = sortedHistories[1]?.new_status;
         } else if (bol.orderReturn) {
             entityType = 'return';
-            // Lọc history có status_type là return_status
             const returnHistories = bol.orderReturn.histories.filter(
                 (h) => h.metadata?.status_type === 'return_status'
             );
@@ -748,7 +745,6 @@ const undoBOLService = async (user, bol_code) => {
                 const sortedHistories = [...returnHistories].reverse();
                 previousStatus = sortedHistories[1]?.new_status;
             } else {
-                // Nếu chỉ có 1 history, trả về trạng thái shipping (trước khi nhận hàng)
                 previousStatus = 'shipping';
             }
         }
@@ -773,7 +769,6 @@ const undoBOLService = async (user, bol_code) => {
                 });
                 await anonymous.update({ status: previousStatus }, { user, transaction });
             } else if (bol.return_id) {
-                // BOL của đơn trả hàng: revert BOL về shop_shipping, revert return_status
                 await bol.update({ status: BOL_STATUS.SHOP_SHIPPING }, { transaction });
                 const orderReturn = await OrderReturn.findOne({
                     where: { id: bol.return_id },

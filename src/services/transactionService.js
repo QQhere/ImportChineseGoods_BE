@@ -119,7 +119,6 @@ const depositTransactionService = async (user, data) => {
 
         const paymentMethod = data.payment_method || 'balance';
 
-        // Thanh toán qua ví điện tử (Momo)
         if (paymentMethod === 'e_wallet') {
             await dbTransaction.rollback();
             const momoService = require('./momoService');
@@ -149,7 +148,6 @@ const depositTransactionService = async (user, data) => {
             };
         }
 
-        // Thanh toán qua số dư ví
         if (customer.balance < data.value) {
             await dbTransaction.rollback();
             return responseCodes.BALANCE_NOT_ENOUGH;
@@ -454,7 +452,6 @@ const queryTransactionService = async (user, query) => {
         if (user.userType === 'customer') {
             conditions.customer_id = user.id;
         } else if (query.customer_id) {
-            // Employee filtering by specific customer
             conditions.customer_id = query.customer_id;
         }
 

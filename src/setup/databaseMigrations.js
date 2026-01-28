@@ -48,7 +48,6 @@ const migrations = [
             if (columns.length === 0) return false;
 
             const columnType = columns[0].COLUMN_TYPE;
-            // Check if old values exist (momo, vnpay, cash)
             return (
                 columnType.includes('momo') ||
                 columnType.includes('vnpay') ||
@@ -56,12 +55,10 @@ const migrations = [
             );
         },
         up: async (sequelize) => {
-            // Step 1: Change to VARCHAR temporarily
             await sequelize.query(
                 `ALTER TABLE transactions MODIFY COLUMN payment_method VARCHAR(50) NULL`
             );
 
-            // Step 2: Migrate old values
             const migrations = [
                 { from: 'cash', to: 'e_wallet' },
                 { from: 'momo', to: 'e_wallet' },
@@ -76,7 +73,6 @@ const migrations = [
                 );
             }
 
-            // Step 3: Convert to new ENUM
             const enumValues = PAYMENT_METHOD_VALUES.map((v) => `'${v}'`).join(', ');
             await sequelize.query(
                 `ALTER TABLE transactions MODIFY COLUMN payment_method ENUM(${enumValues}) NULL`
@@ -97,7 +93,6 @@ const migrations = [
             if (columns.length === 0) return false;
 
             const columnType = columns[0].COLUMN_TYPE;
-            // Check if 'pending' is NOT in the enum
             return !columnType.includes("'pending'");
         },
         up: async (sequelize) => {

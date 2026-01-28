@@ -30,7 +30,6 @@ const createOrderReturnService = async (user, data) => {
                 return { ...responseCodes.NOT_FOUND, EM: 'Không tìm thấy đơn hàng' };
             }
 
-            // Nếu là loại trả hàng + hoàn tiền, chỉ cho phép khi đơn hàng đã xuất kho
             if (data.type === 'return_refund' && order.status !== 'exported') {
                 await dbTransaction.rollback();
                 return {
@@ -112,7 +111,6 @@ const createOrderReturnService = async (user, data) => {
             };
         }
 
-        // Nếu là refund_only thì status = processing ngay (không cần chờ gửi hàng)
         const returnType = data.type || 'refund_only';
         const initialStatus = returnType === 'refund_only' ? 'processing' : 'pending';
 
@@ -185,7 +183,6 @@ const updateReturnStatusService = async (user, id, data) => {
             if (data.return_status === 'received') {
                 updateData.received_at = new Date();
             }
-            // Cập nhật status đơn sang processing khi bắt đầu xử lý
             if (['shipping', 'received', 'inspecting'].includes(data.return_status)) {
                 updateData.status = 'processing';
             }
@@ -240,7 +237,6 @@ const inspectReturnService = async (user, id, data) => {
             return { ...responseCodes.INVALID, EM: 'Cần nhận hàng trước khi kiểm tra' };
         }
 
-        // Xác định return_status dựa vào kết quả kiểm tra
         const isInspectionComplete = ['accepted', 'partial_accepted', 'rejected'].includes(
             data.inspection_status
         );
@@ -309,7 +305,6 @@ const processRefundService = async (user, id, data) => {
             return { ...responseCodes.NOT_FOUND, EM: 'Không tìm thấy khách hàng' };
         }
 
-        // Nếu có điều chỉnh tổng số tiền hoàn, cập nhật trước
         let currentRefundAmount = parseInt(orderReturn.refund_amount || 0, 10);
         const originalTotal =
             orderReturn.order?.total_amount || orderReturn.consignment?.total_amount || 0;
@@ -319,7 +314,6 @@ const processRefundService = async (user, id, data) => {
             const originalRefundAmount = parseInt(orderReturn.refund_amount || 0, 10);
             const alreadyRefunded = parseInt(orderReturn.refunded_amount || 0, 10);
 
-            // Không được nhỏ hơn số tiền đã hoàn
             if (adjustedAmount < alreadyRefunded) {
                 await dbTransaction.rollback();
                 return {
@@ -327,7 +321,6 @@ const processRefundService = async (user, id, data) => {
                     EM: `Số tiền hoàn điều chỉnh không được nhỏ hơn số tiền đã hoàn (${alreadyRefunded.toLocaleString('vi-VN')}đ)`,
                 };
             }
-            // Không được lớn hơn số tiền hoàn ban đầu (chỉ được giảm, không được tăng)
             if (adjustedAmount > originalRefundAmount) {
                 await dbTransaction.rollback();
                 return {
@@ -336,7 +329,6 @@ const processRefundService = async (user, id, data) => {
                 };
             }
             currentRefundAmount = adjustedAmount;
-            // Cập nhật refund_amount
             await orderReturn.update(
                 { refund_amount: adjustedAmount },
                 { transaction: dbTransaction, user, skipInfoChangeHistory: true }
@@ -420,7 +412,6 @@ const processRefundService = async (user, id, data) => {
 
         await dbTransaction.commit();
 
-        // Reload để lấy data mới nhất
         await orderReturn.reload();
 
         return {
@@ -460,7 +451,6 @@ const cancelOrderReturnService = async (user, id, data) => {
             return { ...responseCodes.INVALID, EM: 'Không thể hủy đơn đã hoàn tiền toàn bộ' };
         }
 
-        // Nếu đã hoàn một phần tiền, cần trừ lại từ balance của khách
         const refundedAmount = parseInt(orderReturn.refunded_amount || 0, 10);
         let deductedFromBalance = 0;
 
@@ -478,7 +468,6 @@ const cancelOrderReturnService = async (user, id, data) => {
 
             const currentBalance = parseInt(customer.balance || 0, 10);
 
-            // Kiểm tra xem balance có đủ để trừ không
             if (currentBalance < refundedAmount) {
                 await dbTransaction.rollback();
                 return {
@@ -487,11 +476,9 @@ const cancelOrderReturnService = async (user, id, data) => {
                 };
             }
 
-            // Trừ tiền từ balance
             const newBalance = currentBalance - refundedAmount;
             await customer.update({ balance: newBalance }, { transaction: dbTransaction });
 
-            // Tạo transaction ghi nhận việc thu hồi tiền
             await Transaction.create(
                 {
                     customer_id,
@@ -551,7 +538,6 @@ const queryOrderReturnsService = async (user, query) => {
         const page = parseInt(query.page) || 1;
         const pageSize = parseInt(query.pageSize) || 50;
 
-        // Nếu là customer, chỉ xem order returns của mình
         if (user?.userType === 'customer') {
             conditions.customer_id = user.id;
         }
@@ -1033,7 +1019,6 @@ const updateOrderReturnInfoService = async (user, returnId, data) => {
             return responseCodes.NOT_FOUND;
         }
 
-        // Không cho phép sửa đơn đã hoàn tất hoặc đã hủy
         if (orderReturn.status === 'completed' || orderReturn.status === 'cancelled') {
             await dbTransaction.rollback();
             return {

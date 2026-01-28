@@ -11,7 +11,6 @@ const {
     getOrderReturnStats,
     getRefundableAmount,
     updateOrderReturnInfo,
-    // Customer APIs
     getCustomerOrderReturns,
     getCustomerOrderReturnById,
     customerUpdateReturnInfo,

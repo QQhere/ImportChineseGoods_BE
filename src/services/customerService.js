@@ -336,7 +336,6 @@ const changePasswordService = async (id, data) => {
             return responseCodes.NO_MATCH_PASSWORD;
         }
 
-        // Validate new password strength
         const sanitizedPassword = sanitizePassword(data.newPassword);
         const passwordValidation = validatePassword(sanitizedPassword);
         if (!passwordValidation.isValid) {
@@ -374,7 +373,6 @@ const refreshTokenService = async (refreshToken, req) => {
             };
         }
 
-        // SECURITY: Phát hiện token reuse - có thể là tấn công
         if (result.error === 'TOKEN_REUSE_DETECTED') {
             logger.warn(`Token reuse detected for user ${result.userId} (${result.userType}). All sessions revoked.`);
             return {

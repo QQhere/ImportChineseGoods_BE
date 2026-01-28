@@ -29,14 +29,12 @@ const createPaymentRequest = async (params) => {
             };
         }
 
-        // Lấy thông tin customer
         const customer = await Customer.findByPk(customerId, { transaction: dbTransaction });
         if (!customer) {
             await dbTransaction.rollback();
             return { success: false, message: 'Không tìm thấy khách hàng' };
         }
 
-        // Xác định category dựa trên orderType
         let category = TRANSACTION_CATEGORY.DEPOSIT;
         let content = orderInfo;
         if (orderType === 'order_payment' || orderType === 'order_deposit') {
@@ -48,7 +46,6 @@ const createPaymentRequest = async (params) => {
             content = `Nạp tiền qua MoMo`;
         }
 
-        // Tạo Transaction với status pending
         const transaction = await Transaction.create(
             {
                 customer_id: customerId,
@@ -99,7 +96,6 @@ const createPaymentRequest = async (params) => {
 
         requestBody.signature = momoSignature.createPaymentSignature(requestBody);
 
-        // Tạo MomoTransaction với transaction_id
         const momoTransaction = await MomoTransaction.create(
             {
                 transaction_id: transaction.id,
@@ -142,7 +138,6 @@ const createPaymentRequest = async (params) => {
                 },
             };
         } else {
-            // MoMo trả về lỗi, cập nhật transaction thành cancelled
             await transaction.update(
                 { status: TRANSACTION_STATUS.CANCELLED },
                 { transaction: dbTransaction }
@@ -196,7 +191,6 @@ const handleIpnCallback = async (data) => {
             return { success: false, message: 'Transaction not found' };
         }
 
-        // Cập nhật MomoTransaction
         await momoTransaction.update(
             {
                 result_code: data.resultCode,
@@ -211,7 +205,6 @@ const handleIpnCallback = async (data) => {
         );
 
         if (data.resultCode === 0) {
-            // Thanh toán thành công
             const customer = await Customer.findByPk(transaction.customer_id, {
                 transaction: dbTransaction,
             });
@@ -232,7 +225,6 @@ const handleIpnCallback = async (data) => {
             const amount = parseFloat(transaction.value);
 
             if (orderType === 'deposit') {
-                // Nạp tiền vào ví
                 const newBalance = parseFloat(customer.balance) + amount;
 
                 await transaction.update(
@@ -248,7 +240,6 @@ const handleIpnCallback = async (data) => {
                 await customer.update({ balance: newBalance }, { transaction: dbTransaction });
 
             } else if (orderType === 'order_payment' || orderType === 'order_deposit') {
-                // Thanh toán/Đặt cọc đơn hàng
                 const order = await Order.findByPk(extraData.orderId, {
                     transaction: dbTransaction,
                 });
@@ -259,14 +250,12 @@ const handleIpnCallback = async (data) => {
 
                     const orderUpdateData = { amount_paid: newAmountPaid };
 
-                    // Cập nhật payment_status
                     if (newAmountPaid >= totalAmount) {
                         orderUpdateData.payment_status = 'paid';
                     } else if (newAmountPaid > 0) {
                         orderUpdateData.payment_status = 'partial_paid';
                     }
 
-                    // Nếu là đặt cọc, kiểm tra đủ tiền cọc chưa
                     if (orderType === 'order_deposit' && order.status === 'waiting_deposit') {
                         const minDeposit = Math.ceil(
                             (customer.deposit_rate / 100) * order.commodity_money * order.applicable_rate
@@ -278,7 +267,6 @@ const handleIpnCallback = async (data) => {
 
                     await order.update(orderUpdateData, { transaction: dbTransaction });
 
-                    // Cập nhật Transaction
                     await transaction.update(
                         {
                             content: orderType === 'order_deposit'
@@ -292,7 +280,6 @@ const handleIpnCallback = async (data) => {
                 }
             }
 
-            // Gửi email thông báo thanh toán thành công
             const emailService = require('./emailService');
             emailService
                 .sendPaymentSuccessEmail(
@@ -303,7 +290,6 @@ const handleIpnCallback = async (data) => {
                 )
                 .catch((err) => logger.logError('Failed to send payment email', err));
         } else {
-            // Thanh toán thất bại - cập nhật Transaction thành cancelled
             await transaction.update(
                 { status: TRANSACTION_STATUS.CANCELLED },
                 { transaction: dbTransaction }
@@ -335,7 +321,6 @@ const handleCallbackUpdate = async (momoOrderId, data) => {
             return { success: false, message: 'MoMo transaction not found' };
         }
 
-        // Nếu đã xử lý rồi thì bỏ qua
         if (momoTransaction.status === 'completed' || momoTransaction.status === 'failed') {
             await dbTransaction.rollback();
             return { success: true, message: 'Already processed' };
@@ -347,7 +332,6 @@ const handleCallbackUpdate = async (momoOrderId, data) => {
             return { success: false, message: 'Transaction not found' };
         }
 
-        // Cập nhật MomoTransaction
         await momoTransaction.update(
             {
                 result_code: data.resultCode,
@@ -359,7 +343,6 @@ const handleCallbackUpdate = async (momoOrderId, data) => {
         );
 
         if (data.resultCode === 0) {
-            // Thanh toán thành công
             const customer = await Customer.findByPk(transaction.customer_id, {
                 transaction: dbTransaction,
             });
@@ -373,7 +356,6 @@ const handleCallbackUpdate = async (momoOrderId, data) => {
             const category = transaction.category;
 
             if (category === TRANSACTION_CATEGORY.DEPOSIT) {
-                // Nạp tiền vào ví
                 const newBalance = parseFloat(customer.balance) + amount;
 
                 await transaction.update(
@@ -389,7 +371,6 @@ const handleCallbackUpdate = async (momoOrderId, data) => {
                 await customer.update({ balance: newBalance }, { transaction: dbTransaction });
 
             } else if (category === TRANSACTION_CATEGORY.PAYMENT && transaction.order_id) {
-                // Thanh toán/Đặt cọc đơn hàng
                 const order = await Order.findByPk(transaction.order_id, {
                     transaction: dbTransaction,
                 });
@@ -406,7 +387,6 @@ const handleCallbackUpdate = async (momoOrderId, data) => {
                         orderUpdateData.payment_status = 'partial_paid';
                     }
 
-                    // Nếu đơn hàng đang chờ đặt cọc
                     if (order.status === 'waiting_deposit') {
                         const minDeposit = Math.ceil(
                             (customer.deposit_rate / 100) * order.commodity_money * order.applicable_rate
@@ -429,7 +409,6 @@ const handleCallbackUpdate = async (momoOrderId, data) => {
                 }
             }
 
-            // Gửi email thông báo
             const emailService = require('./emailService');
             emailService
                 .sendPaymentSuccessEmail(
@@ -440,7 +419,6 @@ const handleCallbackUpdate = async (momoOrderId, data) => {
                 )
                 .catch((err) => logger.logError('Failed to send payment email', err));
         } else {
-            // Thanh toán thất bại
             await transaction.update(
                 { status: TRANSACTION_STATUS.CANCELLED },
                 { transaction: dbTransaction }

@@ -39,7 +39,6 @@ const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, 
             };
         }
 
-        // Xác định trạng thái mới dựa trên kho
         let newStatus = order.status;
         if (warehouse.id === order.source_warehouse_id) {
             newStatus = 'cn_warehouse';
@@ -47,7 +46,6 @@ const receiveOrderAtWarehouseService = async (orderId, warehouseId, employeeId, 
             newStatus = 'vn_warehouse';
         }
 
-        // Cập nhật order - hook beforeUpdate sẽ tự tạo history
         await order.update(
             {
                 status: newStatus,
@@ -122,7 +120,6 @@ const transferOrderBetweenWarehousesService = async (
             };
         }
 
-        // Cập nhật order - hook beforeUpdate sẽ tự tạo history
         await order.update(
             {
                 status: 'vn_shipping',

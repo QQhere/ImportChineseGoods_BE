@@ -3,7 +3,6 @@ const { handleServiceResponse, badRequestResponse } = require('../utils/response
 const logger = require('../config/logger');
 const crypto = require('crypto');
 
-// Generate unique error ID for tracking without exposing sensitive info
 const generateErrorId = () => crypto.randomBytes(8).toString('hex');
 
 const createPayment = async (req, res) => {
@@ -66,7 +65,6 @@ const createPayment = async (req, res) => {
 
 const handleIpn = async (req, res) => {
     try {
-        // Log IPN for debugging in development only, exclude sensitive data in production
         if (process.env.NODE_ENV === 'development') {
             logger.debug('Momo IPN received', { orderId: req.body?.orderId, resultCode: req.body?.resultCode });
         }
@@ -91,7 +89,6 @@ const handleCallback = async (req, res) => {
         const { orderId, resultCode, message, amount, transId, extraData } = req.query;
         const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
 
-        // Parse extraData để lấy paymentType và orderCode
         let paymentType = '';
         let orderCode = '';
         if (extraData) {
@@ -104,7 +101,6 @@ const handleCallback = async (req, res) => {
             }
         }
 
-        // Xử lý cập nhật trạng thái từ callback
         if (resultCode === '0') {
             try {
                 await momoService.handleCallbackUpdate(orderId, {
@@ -118,7 +114,6 @@ const handleCallback = async (req, res) => {
             }
         }
 
-        // Build redirect URL với đầy đủ params
         let redirectUrl = `${frontendUrl}/customer/payment-result?resultCode=${resultCode}&orderId=${orderId}`;
         if (amount) redirectUrl += `&amount=${amount}`;
         if (transId) redirectUrl += `&transId=${transId}`;
@@ -143,7 +138,6 @@ const confirmPayment = async (req, res) => {
             return badRequestResponse(res, 'Thiếu mã giao dịch');
         }
 
-        // Chỉ xử lý nếu resultCode = 0 (thành công)
         if (resultCode !== 0 && resultCode !== '0') {
             return res.status(200).json({
                 EC: 0,
