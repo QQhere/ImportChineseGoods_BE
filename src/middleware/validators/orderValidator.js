@@ -1,6 +1,12 @@
 const { body, param, query, validationResult } = require('express-validator');
 const { validate } = require('./authValidator');
 
+const isMaxTwoDecimalPlaces = (value) => {
+    if (value === null || value === undefined) return true;
+    const decimalPart = String(value).split('.')[1];
+    return !decimalPart || decimalPart.length <= 2;
+};
+
 const validateCreateOrder = [
     body('destination_warehouse_id')
         .optional()
@@ -90,7 +96,9 @@ const validateCreateProduct = [
         .notEmpty()
         .withMessage('Giá không được để trống')
         .isFloat({ min: 0 })
-        .withMessage('Giá phải >= 0'),
+        .withMessage('Giá phải >= 0')
+        .custom(isMaxTwoDecimalPlaces)
+        .withMessage('Giá chỉ được tối đa 2 số thập phân'),
 
     body('link').optional().trim().isURL().withMessage('Link sản phẩm không hợp lệ'),
 
@@ -149,10 +157,26 @@ const validatePagination = [
     validate,
 ];
 
+const validateUpdateProductOrder = [
+    param('id').notEmpty().withMessage('Product ID không được để trống'),
+
+    body('quantity').optional().isInt({ min: 1 }).withMessage('Số lượng phải >= 1'),
+
+    body('price')
+        .optional()
+        .isFloat({ min: 0 })
+        .withMessage('Giá phải >= 0')
+        .custom(isMaxTwoDecimalPlaces)
+        .withMessage('Giá chỉ được tối đa 2 số thập phân'),
+
+    validate,
+];
+
 module.exports = {
     validateCreateOrder,
     validateUpdateOrder,
     validateCreateProduct,
+    validateUpdateProductOrder,
     validateAssignContractCode,
     validateAssignBOL,
     validatePagination,

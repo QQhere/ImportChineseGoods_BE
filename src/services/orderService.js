@@ -15,6 +15,7 @@ const Transaction = sequelize.models.Transaction;
 const { getProductByIdService } = require('./productService');
 const { Sequelize, Op } = require('sequelize');
 const logger = require('../config/logger');
+const { TRANSACTION_TYPE, TRANSACTION_CATEGORY, TRANSACTION_STATUS } = require('../constants/enums');
 
 const createOrderService = async (customerId, data) => {
     const transaction = await sequelize.transaction();

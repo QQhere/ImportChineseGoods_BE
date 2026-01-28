@@ -62,7 +62,12 @@ const passport = require('./config/passport');
 app.use(passport.initialize());
 
 const { sanitizeAll } = require('./middleware/sanitization');
-app.use(sanitizeAll);
+app.use((req, res, next) => {
+    if (req.path.startsWith('/v1/api/oauth')) {
+        return next();
+    }
+    sanitizeAll(req, res, next);
+});
 
 const requestLogger = require('./middleware/requestLogger');
 app.use(requestLogger);

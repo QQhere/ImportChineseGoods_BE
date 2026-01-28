@@ -2,6 +2,9 @@ const express = require('express');
 const auth = require('../../middleware/auth');
 
 const router = express.Router();
+
+router.use('/oauth', require('./oauth.js'));
+
 router.all('*', auth);
 const defaultRoutes = [
     {
@@ -90,7 +93,6 @@ const defaultRoutes = [
     },
 ];
 
-router.use('/oauth', require('./oauth.js'));
 defaultRoutes.forEach((route) => {
     router.use(route.path, route.route);
 });

@@ -455,22 +455,19 @@ const queryTransactionService = async (user, query) => {
             conditions.customer_id = query.customer_id;
         }
 
-        if (query.status && query.status.length > 0) {
-            conditions.status = {
-                [Op.in]: query.status,
-            };
+        if (query.status) {
+            const statusArr = Array.isArray(query.status) ? query.status : [query.status];
+            conditions.status = { [Op.in]: statusArr };
         }
 
-        if (query.type && query.type.length > 0) {
-            conditions.type = {
-                [Op.in]: query.type,
-            };
+        if (query.type) {
+            const typeArr = Array.isArray(query.type) ? query.type : [query.type];
+            conditions.type = { [Op.in]: typeArr };
         }
 
-        if (query.category && query.category.length > 0) {
-            conditions.category = {
-                [Op.in]: query.category,
-            };
+        if (query.category) {
+            const categoryArr = Array.isArray(query.category) ? query.category : [query.category];
+            conditions.category = { [Op.in]: categoryArr };
         }
 
         if (query.search) {
@@ -481,7 +478,16 @@ const queryTransactionService = async (user, query) => {
             ];
         }
 
-        if (query?.dateRange) {
+        if (query?.start_date && query?.end_date) {
+            const fromDate = new Date(query.start_date);
+            const toDate = new Date(query.end_date);
+
+            if (!isNaN(fromDate) && !isNaN(toDate)) {
+                conditions.create_at = {
+                    [Op.between]: [fromDate, toDate],
+                };
+            }
+        } else if (query?.dateRange) {
             const fromDate = new Date(query.dateRange[0]);
             const toDate = new Date(query.dateRange[1]);
 

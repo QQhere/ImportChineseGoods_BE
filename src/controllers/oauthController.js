@@ -41,7 +41,13 @@ const googleCallback = (req, res, next) => {
 
             if (err) {
                 logger.logError('Google OAuth authentication error', err);
-                return res.redirect(`${failureRedirect}&message=${encodeURIComponent(err.message)}`);
+
+                let errorMessage = err.message || 'Lỗi xác thực Google';
+                if (err.message?.includes('Malformed auth code') || err.message?.includes('invalid_grant')) {
+                    errorMessage = 'Mã xác thực đã hết hạn hoặc không hợp lệ. Vui lòng thử lại.';
+                }
+
+                return res.redirect(`${failureRedirect}&message=${encodeURIComponent(errorMessage)}`);
             }
 
             if (!customer) {
